@@ -2,6 +2,7 @@ import { sqliteTable, text, integer, index } from 'drizzle-orm/sqlite-core'
 import { createSelectSchema, createInsertSchema } from 'drizzle-zod'
 import { relations } from 'drizzle-orm'
 
+// auth tables (this is basically the template)
 export const user = sqliteTable('user', {
   id: text('id')
     .primaryKey()
@@ -88,6 +89,7 @@ export const verification = sqliteTable(
   (table) => [index('verification_identifier_idx').on(table.identifier)]
 )
 
+// auth relations
 export const userRelations = relations(user, ({ many }) => ({
   sessions: many(session),
   accounts: many(account),
@@ -101,6 +103,7 @@ export const accountRelations = relations(account, ({ one }) => ({
   user: one(user, { fields: [account.userId], references: [user.id] }),
 }))
 
+// projects page
 export const project = sqliteTable('project', {
   id: text('id')
     .primaryKey()
@@ -118,8 +121,33 @@ export const project = sqliteTable('project', {
     .$defaultFn(() => new Date()),
 })
 
+// people page
+export const person = sqliteTable(
+  'person',
+  {
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    name: text('name').notNull(),
+    profileType: text('profileType', { enum: ['Alumni', 'Student'] }).notNull(),
+    graduationYear: integer('graduationYear').notNull(),
+    description: text('description').notNull(), // job position / short bio
+    photoUrl: text('photoUrl'), // optional
+    createdAt: integer('createdAt', { mode: 'timestamp' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer('updatedAt', { mode: 'timestamp' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => [index('person_profileType_idx').on(table.profileType)]
+)
+
+// zod schemas
 export const selectProjectSchema = createSelectSchema(project)
 export const insertProjectSchema = createInsertSchema(project)
+export const selectPersonSchema = createSelectSchema(person)
+export const insertPersonSchema = createInsertSchema(person)
 export const selectUserSchema = createSelectSchema(user)
 export const insertUserSchema = createInsertSchema(user)
 export const selectSessionSchema = createSelectSchema(session)
