@@ -1,12 +1,28 @@
 <script setup lang="ts">
   const route = useRoute()
-  const { searchQuery } = useProjectSearch()
 
-  // Go to the Projects page when the search is submitted. The input is bound
-  // to the shared searchQuery, which projects.vue uses to filter the list.
+  const { searchQuery: projectSearchQuery } = useProjectSearch()
+  const { searchQuery: peopleSearchQuery } = usePeopleSearch()
+
+  // Uses the search state for the current page.
+  const searchQuery = computed({
+    get: () =>
+      route.path.startsWith('/people') ? peopleSearchQuery.value : projectSearchQuery.value,
+
+    set: (value: string) => {
+      if (route.path.startsWith('/people')) {
+        peopleSearchQuery.value = value
+      } else {
+        projectSearchQuery.value = value
+      }
+    },
+  })
+
+  // Submits searches to the appropriate page.
   function submitSearch() {
     searchQuery.value = searchQuery.value.trim()
-    if (route.path !== '/projects') {
+
+    if (route.path !== '/projects' && route.path !== '/people') {
       navigateTo('/projects')
     }
   }
@@ -73,7 +89,7 @@
         </NuxtLink>
       </UTooltip>
 
-      <!-- Notifs -->
+      <!-- Notifications -->
       <UTooltip :content="{ align: 'center', side: 'bottom', sideOffset: 3 }" text="Notifications">
         <NuxtLink
           to="/notifications"
@@ -105,20 +121,16 @@
     position: sticky;
     top: 0;
     z-index: 50;
-
     width: 100%;
     height: 86px;
     background-color: #154734;
-
     display: flex;
     align-items: center;
-
     padding: 0 48px;
     box-sizing: border-box;
     gap: 28px;
   }
 
-  /* Logo */
   .logo-link {
     display: flex;
     align-items: center;
@@ -130,19 +142,15 @@
     height: auto;
   }
 
-  /* Search */
   .search {
     flex: 1;
     max-width: 650px;
     height: 48px;
     min-width: 0;
-
     display: flex;
     align-items: center;
-
     background-color: #38634f;
     border-radius: 24px;
-
     padding: 0 18px;
     box-sizing: border-box;
   }
@@ -152,7 +160,6 @@
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-
     background: transparent;
     border: none;
     padding: 0;
@@ -168,13 +175,10 @@
   .search input {
     width: 100%;
     min-width: 0;
-
     background: transparent;
     border: none;
     outline: none;
-
     color: white;
-
     margin-left: 10px;
     font-size: 16px;
   }
@@ -187,7 +191,6 @@
     cursor: pointer;
   }
 
-  /* Nav */
   .nav-icons {
     display: flex;
     align-items: center;
@@ -200,10 +203,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-
     color: #dfe9e4;
     text-decoration: none;
-
     transition:
       color 0.2s ease,
       transform 0.2s ease;
@@ -214,12 +215,10 @@
     transform: translateY(-1px);
   }
 
-  /* active page color */
   .nav-link.active {
     color: #5fe0b7;
   }
 
-  /* Google Material Symbols */
   .material-symbols-outlined {
     font-size: 32px;
     font-variation-settings:
@@ -229,7 +228,6 @@
       'opsz' 32;
   }
 
-  /* Fill the active page's icon */
   .nav-link.active .material-symbols-outlined {
     font-variation-settings:
       'FILL' 1,
@@ -238,7 +236,6 @@
       'opsz' 32;
   }
 
-  /* smaller screens like mobile */
   @media (max-width: 900px) {
     .navbar {
       padding: 0 20px;
