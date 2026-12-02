@@ -1,6 +1,6 @@
 //Create an Api to create a notification for the user
 import { db } from '../../utils/db'
-import { announcments } from '../../db/schema'
+import { announcements } from '../../db/schema'
 import { auth } from '../../utils/auth'
 
 export default defineEventHandler(async (event) => {
@@ -32,7 +32,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const [newNotification] = await db
-    .insert(announcments)
+    .insert(announcements)
     .values({ createdBy, message, image, createdAt: new Date(), updatedAt: new Date() })
     .returning()
 
