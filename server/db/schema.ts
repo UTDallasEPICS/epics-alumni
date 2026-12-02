@@ -49,6 +49,10 @@ export const profile = sqliteTable('profile', {
 
   linkedinUrl: text('linkedinUrl'),
 
+  phoneNumber: text('phoneNumber'),
+
+  discord: text('discord'),
+
   githubUrl: text('githubUrl'),
 
   websiteUrl: text('websiteUrl'),

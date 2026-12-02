@@ -2,10 +2,9 @@
   const route = useRoute()
   const { searchQuery } = useProjectSearch()
 
-  // Go to the Projects page when the search is submitted. The input is bound
-  // to the shared searchQuery, which projects.vue uses to filter the list.
   function submitSearch() {
     searchQuery.value = searchQuery.value.trim()
+
     if (route.path !== '/projects') {
       navigateTo('/projects')
     }
@@ -14,88 +13,99 @@
 
 <template>
   <nav class="navbar">
-    <!-- EPICS Logo -->
-    <NuxtLink to="/" class="logo-link">
-      <img src="/images/epics-logo.png" alt="EPICS logo" class="logo" />
-    </NuxtLink>
-
-    <!-- Functional Search -->
-    <form class="search" @submit.prevent="submitSearch">
-      <button type="submit" class="search-button" aria-label="Search">
-        <span class="material-symbols-outlined search-icon">search</span>
-      </button>
-
-      <input v-model="searchQuery" type="search" placeholder="Search" aria-label="Search" />
-    </form>
-
-    <!-- Navigation Icons -->
-    <div class="nav-icons">
-      <!-- Home -->
-      <UTooltip :content="{ align: 'center', side: 'bottom', sideOffset: 3 }" text="Home">
-        <NuxtLink to="/" class="nav-link" :class="{ active: route.path === '/' }" aria-label="Home">
-          <span class="material-symbols-outlined">home</span>
+    <div class="navbar-inner">
+      <!-- Left side: EPICS Logo + Search -->
+      <div class="navbar-left">
+        <NuxtLink to="/" class="logo-link">
+          <img src="/images/epics-logo.png" alt="EPICS logo" class="logo" />
         </NuxtLink>
-      </UTooltip>
 
-      <!-- People -->
-      <UTooltip :content="{ align: 'center', side: 'bottom', sideOffset: 3 }" text="People">
-        <NuxtLink
-          to="/people"
-          class="nav-link"
-          :class="{ active: route.path.startsWith('/people') }"
-          aria-label="People"
+        <form class="search" @submit.prevent="submitSearch">
+          <button type="submit" class="search-button" aria-label="Search">
+            <span class="material-symbols-outlined search-icon"> search </span>
+          </button>
+
+          <input v-model="searchQuery" type="search" placeholder="Search" aria-label="Search" />
+        </form>
+      </div>
+
+      <!-- Navigation Icons -->
+      <div class="nav-icons">
+        <!-- Home -->
+        <UTooltip :content="{ align: 'center', side: 'bottom', sideOffset: 3 }" text="Home">
+          <NuxtLink
+            to="/"
+            class="nav-link"
+            :class="{ active: route.path === '/' }"
+            aria-label="Home"
+          >
+            <span class="material-symbols-outlined">home</span>
+          </NuxtLink>
+        </UTooltip>
+
+        <!-- People -->
+        <UTooltip :content="{ align: 'center', side: 'bottom', sideOffset: 3 }" text="People">
+          <NuxtLink
+            to="/people"
+            class="nav-link"
+            :class="{ active: route.path.startsWith('/people') }"
+            aria-label="People"
+          >
+            <span class="material-symbols-outlined">group</span>
+          </NuxtLink>
+        </UTooltip>
+
+        <!-- Projects -->
+        <UTooltip :content="{ align: 'center', side: 'bottom', sideOffset: 3 }" text="Projects">
+          <NuxtLink
+            to="/projects"
+            class="nav-link"
+            :class="{ active: route.path.startsWith('/projects') }"
+            aria-label="Projects"
+          >
+            <span class="material-symbols-outlined">folder</span>
+          </NuxtLink>
+        </UTooltip>
+
+        <!-- Messages -->
+        <UTooltip :content="{ align: 'center', side: 'bottom', sideOffset: 3 }" text="Messages">
+          <NuxtLink
+            to="/messages"
+            class="nav-link"
+            :class="{ active: route.path.startsWith('/messages') }"
+            aria-label="Messages"
+          >
+            <span class="material-symbols-outlined">chat</span>
+          </NuxtLink>
+        </UTooltip>
+
+        <!-- Notifications -->
+        <UTooltip
+          :content="{ align: 'center', side: 'bottom', sideOffset: 3 }"
+          text="Notifications"
         >
-          <span class="material-symbols-outlined">group</span>
-        </NuxtLink>
-      </UTooltip>
+          <NuxtLink
+            to="/notifications"
+            class="nav-link"
+            :class="{ active: route.path.startsWith('/notifications') }"
+            aria-label="Notifications"
+          >
+            <span class="material-symbols-outlined">notifications</span>
+          </NuxtLink>
+        </UTooltip>
 
-      <!-- Projects -->
-      <UTooltip :content="{ align: 'center', side: 'bottom', sideOffset: 3 }" text="Projects">
-        <NuxtLink
-          to="/projects"
-          class="nav-link"
-          :class="{ active: route.path.startsWith('/projects') }"
-          aria-label="Projects"
-        >
-          <span class="material-symbols-outlined">folder</span>
-        </NuxtLink>
-      </UTooltip>
-
-      <!-- Messages -->
-      <UTooltip :content="{ align: 'center', side: 'bottom', sideOffset: 3 }" text="Messages">
-        <NuxtLink
-          to="/messages"
-          class="nav-link"
-          :class="{ active: route.path.startsWith('/messages') }"
-          aria-label="Messages"
-        >
-          <span class="material-symbols-outlined">chat</span>
-        </NuxtLink>
-      </UTooltip>
-
-      <!-- Notifs -->
-      <UTooltip :content="{ align: 'center', side: 'bottom', sideOffset: 3 }" text="Notifications">
-        <NuxtLink
-          to="/notifications"
-          class="nav-link"
-          :class="{ active: route.path.startsWith('/notifications') }"
-          aria-label="Notifications"
-        >
-          <span class="material-symbols-outlined">notifications</span>
-        </NuxtLink>
-      </UTooltip>
-
-      <!-- Profile -->
-      <UTooltip :content="{ align: 'center', side: 'bottom', sideOffset: 3 }" text="Profile">
-        <NuxtLink
-          to="/profile"
-          class="nav-link"
-          :class="{ active: route.path.startsWith('/profile') }"
-          aria-label="Profile"
-        >
-          <span class="material-symbols-outlined">account_circle</span>
-        </NuxtLink>
-      </UTooltip>
+        <!-- Profile -->
+        <UTooltip :content="{ align: 'center', side: 'bottom', sideOffset: 3 }" text="Profile">
+          <NuxtLink
+            to="/profile"
+            class="nav-link"
+            :class="{ active: route.path.startsWith('/profile') }"
+            aria-label="Profile"
+          >
+            <span class="material-symbols-outlined">account_circle</span>
+          </NuxtLink>
+        </UTooltip>
+      </div>
     </div>
   </nav>
 </template>
@@ -107,15 +117,42 @@
     z-index: 50;
 
     width: 100%;
-    height: 86px;
+    height: 72px;
+
     background-color: #154734;
+  }
+
+  /*
+   * Main navbar container.
+   * This is approximately the same width as the current profile content.
+   */
+  .navbar-inner {
+    width: 100%;
+    max-width: 1152px;
+    height: 100%;
+
+    margin: 0 auto;
+    padding: 0 16px;
+    box-sizing: border-box;
 
     display: flex;
     align-items: center;
+    justify-content: space-between;
 
-    padding: 0 48px;
-    box-sizing: border-box;
-    gap: 28px;
+    gap: 32px;
+  }
+
+  /*
+   * EPICS logo + search
+   */
+  .navbar-left {
+    display: flex;
+    align-items: center;
+
+    flex: 1;
+    min-width: 0;
+
+    gap: 22px;
   }
 
   /* Logo */
@@ -130,20 +167,23 @@
     height: auto;
   }
 
-  /* Search */
+  /*
+   * Search bar
+   */
   .search {
-    flex: 1;
-    max-width: 650px;
+    width: 100%;
+    max-width: 500px;
     height: 48px;
     min-width: 0;
 
     display: flex;
     align-items: center;
 
+    padding: 0 18px;
+
     background-color: #38634f;
     border-radius: 24px;
 
-    padding: 0 18px;
     box-sizing: border-box;
   }
 
@@ -151,11 +191,14 @@
     display: flex;
     align-items: center;
     justify-content: center;
+
     flex-shrink: 0;
+
+    padding: 0;
 
     background: transparent;
     border: none;
-    padding: 0;
+
     cursor: pointer;
   }
 
@@ -169,13 +212,13 @@
     width: 100%;
     min-width: 0;
 
+    margin-left: 10px;
+
     background: transparent;
     border: none;
     outline: none;
 
     color: white;
-
-    margin-left: 10px;
     font-size: 16px;
   }
 
@@ -187,12 +230,15 @@
     cursor: pointer;
   }
 
-  /* Nav */
+  /*
+   * Navigation icon group
+   */
   .nav-icons {
     display: flex;
     align-items: center;
-    gap: 22px;
-    margin-left: auto;
+
+    gap: 32px;
+
     flex-shrink: 0;
   }
 
@@ -214,14 +260,16 @@
     transform: translateY(-1px);
   }
 
-  /* active page color */
   .nav-link.active {
     color: #5fe0b7;
   }
 
-  /* Google Material Symbols */
+  /*
+   * Google Material Symbols
+   */
   .material-symbols-outlined {
     font-size: 32px;
+
     font-variation-settings:
       'FILL' 0,
       'wght' 400,
@@ -229,7 +277,6 @@
       'opsz' 32;
   }
 
-  /* Fill the active page's icon */
   .nav-link.active .material-symbols-outlined {
     font-variation-settings:
       'FILL' 1,
@@ -238,10 +285,38 @@
       'opsz' 32;
   }
 
-  /* smaller screens like mobile */
+  /*
+   * Medium desktop / laptop
+   */
+  @media (max-width: 1100px) {
+    .navbar-inner {
+      padding: 0 24px;
+      gap: 24px;
+    }
+
+    .navbar-left {
+      gap: 18px;
+    }
+
+    .search {
+      max-width: 440px;
+    }
+
+    .nav-icons {
+      gap: 26px;
+    }
+  }
+
+  /*
+   * Tablet
+   */
   @media (max-width: 900px) {
-    .navbar {
+    .navbar-inner {
       padding: 0 20px;
+      gap: 18px;
+    }
+
+    .navbar-left {
       gap: 16px;
     }
 
@@ -250,11 +325,11 @@
     }
 
     .search {
-      max-width: 350px;
+      max-width: 320px;
     }
 
     .nav-icons {
-      gap: 14px;
+      gap: 18px;
     }
 
     .material-symbols-outlined {
@@ -262,10 +337,17 @@
     }
   }
 
+  /*
+   * Mobile
+   */
   @media (max-width: 600px) {
-    .navbar {
+    .navbar-inner {
       padding: 0 12px;
       gap: 12px;
+    }
+
+    .navbar-left {
+      gap: 10px;
     }
 
     .logo {
@@ -290,8 +372,8 @@
     }
 
     .search input {
-      font-size: 14px;
       margin-left: 6px;
+      font-size: 14px;
     }
   }
 </style>

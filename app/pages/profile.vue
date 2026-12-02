@@ -25,12 +25,17 @@
   const isSaving = ref(false)
   const selectedFile = ref<File | null>(null)
   const imagePreview = ref('')
+  const contactOpen = ref(false)
 
   const form = reactive({
     name: '',
     email: '',
     graduationYear: '',
+    major: '',
     biography: '',
+    linkedinUrl: '',
+    phoneNumber: '',
+    discord: '',
     projects: [] as ProfileProject[],
   })
 
@@ -57,10 +62,6 @@
 
   const displayedImage = computed(() => {
     return imagePreview.value || profile.value?.imageUrl || ''
-  })
-
-  const contactLink = computed(() => {
-    return profile.value?.email ? `mailto:${profile.value.email}` : '#'
   })
 
   function copyProjects(projects: ProfileProject[]) {
@@ -106,7 +107,11 @@
     form.name = profile.value.name
     form.email = profile.value.email
     form.graduationYear = profile.value.graduationYear
+    form.major = profile.value.major
     form.biography = profile.value.biography
+    form.linkedinUrl = profile.value.linkedinUrl
+    form.phoneNumber = profile.value.phoneNumber
+    form.discord = profile.value.discord
     form.projects = copyProjects(profile.value.projects)
 
     selectedFile.value = null
@@ -209,7 +214,11 @@
     const parsed = profileUpdateSchema.safeParse({
       name: form.name,
       graduationYear: form.graduationYear,
+      major: form.major,
       biography: form.biography,
+      linkedinUrl: form.linkedinUrl,
+      phoneNumber: form.phoneNumber,
+      discord: form.discord,
     })
 
     if (!parsed.success) {
@@ -313,11 +322,12 @@
               <h1>{{ profile.name }}</h1>
 
               <p class="class-year">
-                {{
-                  profile.graduationYear
-                    ? `Class of ${profile.graduationYear}`
-                    : 'Graduation year not provided'
-                }}
+                <template v-if="profile.graduationYear">
+                  Class of {{ profile.graduationYear }}
+                  <template v-if="profile.major"> · {{ profile.major }} </template>
+                </template>
+
+                <template v-else> Graduation year not provided </template>
               </p>
             </div>
 
@@ -343,30 +353,70 @@
                   class="w-full"
                 />
               </label>
+
+              <label class="field-label">
+                Major
+
+                <UInput
+                  v-model="form.major"
+                  placeholder="For example: Computer Science"
+                  size="xl"
+                  class="w-full"
+                />
+              </label>
             </div>
           </div>
 
           <div v-if="!isEditing" class="header-actions">
-            <a :href="contactLink" class="contact-button"> Contact </a>
+            <button type="button" class="contact-button" @click="contactOpen = true">
+              Contact
+            </button>
 
             <button type="button" class="edit-button" @click="startEditing">Edit profile</button>
           </div>
         </header>
 
         <section v-if="isEditing" class="edit-section">
+          <!-- Contact Information -->
+          <div>
+            <h2 class="edit-section-title">Contact information</h2>
+
+            <p class="contact-help">
+              Your account email cannot be changed here. Other contact methods are optional.
+            </p>
+          </div>
+
           <label class="field-label">
-            Email address
+            Account email
+
+            <UInput v-model="form.email" readonly type="email" size="xl" class="w-full" />
+          </label>
+
+          <label class="field-label">
+            LinkedIn
+
+            <UInput v-model="form.linkedinUrl" placeholder="Optional" size="xl" class="w-full" />
+          </label>
+
+          <label class="field-label">
+            Phone number
 
             <UInput
-              v-model="form.email"
-              readonly
-              type="email"
-              placeholder="name@example.com"
+              v-model="form.phoneNumber"
+              type="tel"
+              placeholder="Optional"
               size="xl"
               class="w-full"
             />
           </label>
 
+          <label class="field-label">
+            Discord
+
+            <UInput v-model="form.discord" placeholder="Optional" size="xl" class="w-full" />
+          </label>
+
+          <!-- Biography -->
           <label class="field-label">
             Biography
 
@@ -378,6 +428,7 @@
             />
           </label>
 
+          <!-- Profile Picture -->
           <div>
             <p class="field-label mb-2">Profile picture</p>
 
@@ -397,6 +448,7 @@
             </p>
           </div>
 
+          <!-- Projects -->
           <section class="project-editor">
             <p class="text-gray-500">Project editing is not available yet.</p>
 
@@ -525,6 +577,8 @@
         </template>
       </article>
     </UContainer>
+
+    <ContactModal v-if="profile" v-model:open="contactOpen" :profile="profile" />
   </main>
 </template>
 
@@ -532,9 +586,9 @@
   @import url('https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&display=swap');
 
   /*
- * Plain page background:
- * no gradient, background image, or shadow.
- */
+   * Plain page background:
+   * no gradient, background image, or shadow.
+   */
   .profile-page {
     min-height: 100vh;
     background: #f5f5f5;
@@ -543,9 +597,9 @@
   }
 
   /*
- * Prevent a different background from appearing
- * behind the profile page.
- */
+   * Prevent a different background from appearing
+   * behind the profile page.
+   */
   :global(html),
   :global(body),
   :global(#__nuxt) {
@@ -565,9 +619,9 @@
   }
 
   /*
- * Main profile card:
- * flat background with no shadow or gradient.
- */
+   * Main profile card:
+   * flat background with no shadow or gradient.
+   */
   .profile-card {
     overflow: hidden;
     border: 1px solid #000000;
@@ -627,7 +681,7 @@
     letter-spacing: 0;
   }
 
-  /* Graduation year */
+  /* Graduation year + optional major */
   .class-year {
     margin: 8px 0 0;
     color: rgb(0 0 0 / 46%);
@@ -690,6 +744,38 @@
   .edit-section {
     display: grid;
     gap: 28px;
+  }
+
+  .edit-section-title {
+    margin: 0;
+    color: #000000;
+    font-family: 'Public Sans', sans-serif;
+    font-size: 22px;
+    font-weight: 600;
+  }
+
+  .contact-help {
+    margin: 6px 0 0;
+    color: #64748b;
+    font-family: 'Public Sans', sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  .contact-editor h2 {
+    margin: 0;
+    color: #000000;
+    font-family: 'Public Sans', sans-serif;
+    font-size: 22px;
+    font-weight: 600;
+  }
+
+  .contact-help {
+    margin: 6px 0 0;
+    color: #64748b;
+    font-family: 'Public Sans', sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
   }
 
   .roles-empty {
@@ -780,9 +866,9 @@
   }
 
   /*
- * Main Projects area:
- * flat #F3F4F3 background.
- */
+   * Main Projects area:
+   * flat #F3F4F3 background.
+   */
   .projects-section {
     margin: 0 34px 34px;
     padding: 38px;
@@ -828,8 +914,8 @@
   }
 
   /*
- * Regular project card.
- */
+   * Regular project card.
+   */
   .project-card,
   .project-form {
     padding: 26px;
@@ -842,9 +928,9 @@
   }
 
   /*
- * Featured project card:
- * exact requested background #E6DFDF.
- */
+   * Featured project card:
+   * exact requested background #E6DFDF.
+   */
   .project-card.featured-project {
     border: 1px solid #d3caca;
     background: #e6dfdf !important;
@@ -962,6 +1048,10 @@
     .biography,
     .project-type {
       font-size: 18px;
+    }
+
+    .contact-editor {
+      padding: 20px;
     }
   }
 </style>
