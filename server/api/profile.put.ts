@@ -147,9 +147,9 @@ export default defineEventHandler(async (event) => {
           const fields = {
             ...professional,
 
-            phoneNumber: phoneNumber === undefined || phoneNumber === '' ? null : phoneNumber,
+            phoneNumber: phoneNumber === '' ? null : phoneNumber,
 
-            discord: discord === undefined || discord === '' ? null : discord,
+            discord: discord === '' ? null : discord,
 
             directoryPublished,
 
