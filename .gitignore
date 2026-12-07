@@ -25,3 +25,12 @@ logs
 
 /prisma/generated
 /dev.db
+
+public/images/users/
+
+# Local SQLite databases and sidecars
+*.sqlite
+*.sqlite-*
+*.db-wal
+*.db-shm
+*.db-journal

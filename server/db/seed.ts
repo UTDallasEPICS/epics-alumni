@@ -1,21 +1,41 @@
 import 'dotenv/config'
+
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
 import Database from 'better-sqlite3'
-import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { parse } from 'csv-parse/sync'
-import fs from 'fs'
-import path from 'path'
-import { fileURLToPath } from 'url'
+import { drizzle } from 'drizzle-orm/better-sqlite3'
+
 import * as schema from './schema'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 
-const connectionString = process.env.DATABASE_URL!.replace('file:', '')
-const sqlite = new Database(connectionString)
+const databasePathEnv = process.env.DATABASE_URL?.replace(/^file:/, '')
+
+if (!databasePathEnv) {
+  throw new Error('DATABASE_URL is required to run the seed script.')
+}
+
+const databasePath: string = databasePathEnv
+
+if (process.env.NODE_ENV !== 'development') {
+  throw new Error('Database seeding is only allowed in development.')
+}
+
+const sqlite = new Database(databasePath)
 const db = drizzle(sqlite, { schema })
 
-async function main() {
-  console.log('Start seeding...')
+/* -------------------------------------------------------------------------- */
+/*                           Standard Development Seed                         */
+/* -------------------------------------------------------------------------- */
+
+async function seedDevelopmentData() {
+  console.log('Starting development seed...')
+
+  /* Sample User */
 
   const existingUser = await db.query.user.findFirst({
     where: (user, { eq }) => eq(user.email, 'seeded-user@email.com'),
@@ -24,28 +44,31 @@ async function main() {
   if (!existingUser) {
     const userId = crypto.randomUUID()
 
-    console.log('Generated user ID:', userId)
-
-    const [created] = await db
+    const [createdUser] = await db
       .insert(schema.user)
       .values({
-        id: crypto.randomUUID(),
+        id: userId,
         email: 'seeded-user@email.com',
         name: 'Sample Seeded User',
       })
       .returning()
-    console.log({ user: created })
+
+    console.log('Created sample user:', createdUser)
   } else {
-    console.log({ user: existingUser })
+    console.log('Sample user already exists.')
   }
 
-  console.log('Seeding projects...')
+  /* Projects */
 
-  const existingProjectCount = await db.query.project.findMany()
+  console.log('Checking project seed data...')
 
-  if (existingProjectCount.length === 0) {
+  const existingProjects = await db.query.project.findMany()
+
+  if (existingProjects.length === 0) {
     const csvPath = path.join(__dirname, 'utdesign_epics_mock_projects.csv')
+
     const fileContent = fs.readFileSync(csvPath, 'utf-8')
+
     const records: Array<{
       'Project Title': string
       Semester: string
@@ -57,30 +80,102 @@ async function main() {
       skip_empty_lines: true,
     })
 
-    const rows = records.map((r) => ({
+    const projectRows = records.map((record) => ({
       id: crypto.randomUUID(),
-      projectTitle: r['Project Title'],
-      semester: r['Semester'],
-      projectCategory: r['Project Category'],
-      status: r['Status'],
-      description: r['Description'],
+      projectTitle: record['Project Title'] ?? '',
+      semester: record.Semester ?? '',
+      projectCategory: record['Project Category'] ?? '',
+      status: record.Status ?? '',
+      description: record.Description ?? '',
     }))
 
-    await db.insert(schema.project).values(rows)
-    console.log(`Inserted ${rows.length} projects`)
+    await db.insert(schema.project).values(projectRows)
+
+    console.log(`Inserted ${projectRows.length} projects.`)
   } else {
-    console.log(`Projects already seeded (${existingProjectCount.length} found)`)
+    console.log(`Projects already seeded (${existingProjects.length} found).`)
   }
 
-  console.log('Seeding finished.')
+  console.log('Development seed complete.')
 }
 
-main()
-  .then(() => {
-    sqlite.close()
+/* -------------------------------------------------------------------------- */
+/*                             Alumni Demo Seed                               */
+/* -------------------------------------------------------------------------- */
+
+function seedDemoProfiles() {
+  if (process.env.EPICS_SEED_DEMO !== '1' || path.basename(databasePath) !== 'epics-demo.sqlite') {
+    throw new Error(
+      'Demo profile seed requires EPICS_SEED_DEMO=1 and ' +
+        'DATABASE_URL=file:<path>/epics-demo.sqlite.'
+    )
+  }
+
+  db.transaction((tx) => {
+    for (let index = 1; index <= 14; index++) {
+      const id = `epics-demo-${String(index).padStart(2, '0')}`
+
+      const createdUser = tx
+        .insert(schema.user)
+        .values({
+          id,
+          name: `Demo Alumnus ${String(index).padStart(2, '0')}`,
+          email: `${id}@example.invalid`,
+        })
+        .onConflictDoNothing()
+        .returning({
+          id: schema.user.id,
+        })
+        .get()
+
+      // Do not overwrite existing demo users or profiles.
+      if (!createdUser) {
+        continue
+      }
+
+      tx.insert(schema.profile)
+        .values({
+          userId: id,
+
+          major: index === 14 ? null : index % 2 ? 'Computer Science' : 'Mechanical Engineering',
+
+          graduationYear: 2024 + (index % 3),
+
+          company: index % 2 ? 'Demo Robotics' : 'Demo Research',
+
+          jobTitle: index % 2 ? 'Engineer' : 'Researcher',
+
+          bio: 'Fictional local demonstration profile.',
+
+          directoryPublished: index <= 12,
+        })
+        .run()
+    }
   })
-  .catch((e) => {
-    console.error(e)
+
+  console.log(
+    'Demo profile seed complete: 12 published examples, ' +
+      'one private example, and one incomplete example.'
+  )
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                   Main                                     */
+/* -------------------------------------------------------------------------- */
+
+async function main() {
+  try {
+    if (process.env.EPICS_SEED_DEMO === '1') {
+      seedDemoProfiles()
+    } else {
+      await seedDevelopmentData()
+    }
+  } finally {
     sqlite.close()
-    process.exit(1)
-  })
+  }
+}
+
+main().catch((error) => {
+  console.error('Seed failed:', error)
+  process.exitCode = 1
+})

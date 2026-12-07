@@ -1,7 +1,7 @@
 //Create api to update a notification for the user
 
 import { db } from '../../../utils/db'
-import { announcments } from '../../../db/schema'
+import { announcements } from '../../../db/schema'
 import { eq } from 'drizzle-orm'
 
 export default defineEventHandler(async (event) => {
@@ -23,7 +23,7 @@ export default defineEventHandler(async (event) => {
   }
 
   return await db
-    .update(announcments)
+    .update(announcements)
     .set({ message, updatedAt: new Date() })
-    .where(eq(announcments.id, notificationId))
+    .where(eq(announcements.id, notificationId))
 })
