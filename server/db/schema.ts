@@ -145,3 +145,22 @@ export const selectAccountSchema = createSelectSchema(account)
 export const insertAccountSchema = createInsertSchema(account)
 export const selectVerificationSchema = createSelectSchema(verification)
 export const insertVerificationSchema = createInsertSchema(verification)
+
+export const posts = sqliteTable(
+  'posts',
+  {
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    authorId: text('authorId')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    caption: text('caption').notNull(),
+    imageBase64: text('imageBase64').notNull(),
+    imageMime: text('imageMime').notNull(),
+    createdAt: integer('createdAt', { mode: 'timestamp' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => [index('posts_createdAt_idx').on(table.createdAt)]
+)

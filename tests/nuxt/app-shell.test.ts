@@ -5,6 +5,7 @@
 // and renders the current page through <NuxtPage />.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import App from '../../app/app.vue'
 
@@ -59,3 +60,9 @@ describe('application shell (app.vue)', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 })
+
+vi.mock('../../app/utils/auth-client', () => ({
+  authClient: {
+    useSession: () => ({ data: ref({ user: { id: 'test-student' } }) }),
+  },
+}))
