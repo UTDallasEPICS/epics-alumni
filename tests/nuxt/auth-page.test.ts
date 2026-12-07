@@ -56,7 +56,7 @@ describe('existing OTP login UI', () => {
       expect.objectContaining({ title: 'Connection problem' })
     )
     await submit()
-    expect(wrapper.text()).toContain('six-digit code')
+    expect(wrapper.text()).toContain('six-digit verification code')
   })
   it('does not navigate on a rejected code and permits retry', async () => {
     await mount()
