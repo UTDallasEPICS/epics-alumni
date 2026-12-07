@@ -96,7 +96,7 @@
 
   async function logout() {
     await authClient.signOut()
-    await navigateTo('/auth', { external: true })
+    await navigateTo('/login', { external: true })
   }
 
   function startEditing() {

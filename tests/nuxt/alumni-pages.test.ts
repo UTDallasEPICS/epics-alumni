@@ -9,7 +9,8 @@ import DetailPage from '../../app/pages/people/[id].vue'
 import type { AlumniDirectoryEntry } from '../../shared/alumni'
 
 const mocks = vi.hoisted(() => ({
-  api: vi.fn(), navigate: vi.fn(),
+  api: vi.fn(),
+  navigate: vi.fn(),
   route: { query: {} as Record<string, string>, params: { id: 'owner' }, fullPath: '/people' },
 }))
 mockNuxtImport('useRoute', () => () => mocks.route)
@@ -19,8 +20,30 @@ mockNuxtImport('useRequestFetch', () => () => (url: string, options?: unknown) =
   if (url === '/api/profile') return Promise.resolve({ onboarding: { completed: true } })
   return mocks.api(url, options)
 })
-const entry: AlumniDirectoryEntry = { id: 'owner', name: 'Ada Alumni', major: 'CS', company: 'Acme', jobTitle: 'Engineer', graduationYear: 2026, biography: 'A biography', linkedinUrl: null, githubUrl: 'https://github.com/ada', websiteUrl: null, imageUrl: null }
-const page = (entries = [entry]) => ({ data: entries, pagination: { page: 1, limit: 20, total: 21, totalPages: 2, hasNextPage: true, hasPreviousPage: false } })
+const entry: AlumniDirectoryEntry = {
+  id: 'owner',
+  name: 'Ada Alumni',
+  major: 'CS',
+  company: 'Acme',
+  jobTitle: 'Engineer',
+  graduationYear: 2026,
+  biography: 'A biography',
+  linkedinUrl: null,
+  githubUrl: 'https://github.com/ada',
+  websiteUrl: null,
+  imageUrl: null,
+}
+const page = (entries = [entry]) => ({
+  data: entries,
+  pagination: {
+    page: 1,
+    limit: 20,
+    total: 21,
+    totalPages: 2,
+    hasNextPage: true,
+    hasPreviousPage: false,
+  },
+})
 let wrapper: VueWrapper
 beforeEach(() => {
   mocks.route = reactive({ query: {}, params: { id: 'owner' }, fullPath: '/people' })
@@ -40,26 +63,71 @@ async function click(label: string) {
 describe('alumni directory frontend', () => {
   it('loads the existing API, renders public cards and detail links, and honors pagination', async () => {
     wrapper = await mountSuspended(DirectoryPage, { route: '/people' })
-    expect(mocks.api).toHaveBeenCalledWith('/api/alumni', { query: { q: '', page: 1, limit: 20, sort: 'name_asc' } })
+    expect(mocks.api).toHaveBeenCalledWith('/api/alumni', {
+      query: { q: '', page: 1, limit: 20, sort: 'name_asc' },
+    })
     expect(wrapper.text()).toContain('Ada Alumni')
     expect(wrapper.get('a[href="/people/owner"]').text()).toBe('Ada Alumni')
     expect(wrapper.text()).toContain('Page 1 of 2')
-    expect(wrapper.findAll('button').find((button) => button.text() === 'Previous')!.attributes()).toHaveProperty('disabled')
+    expect(
+      wrapper
+        .findAll('button')
+        .find((button) => button.text() === 'Previous')!
+        .attributes()
+    ).toHaveProperty('disabled')
     await click('Next')
     expect(mocks.navigate).toHaveBeenCalledWith({ path: '/people', query: { page: '2' } })
   })
   it('preserves query filters on refresh and resets pagination on a new search', async () => {
-    mocks.route.query = { q: 'Ada', major: 'CS', company: 'Acme', graduationYear: '2026', page: '2', sort: 'name_desc' }
+    mocks.route.query = {
+      q: 'Ada',
+      major: 'CS',
+      company: 'Acme',
+      graduationYear: '2026',
+      page: '2',
+      sort: 'name_desc',
+    }
     wrapper = await mountSuspended(DirectoryPage, { route: '/people' })
     expect(wrapper.get('input[name="q"]').element).toHaveProperty('value', 'Ada')
-    expect(mocks.api).toHaveBeenCalledWith('/api/alumni', expect.objectContaining({ query: expect.objectContaining({ page: 2, major: 'CS', company: 'Acme', graduationYear: '2026' }) }))
+    expect(mocks.api).toHaveBeenCalledWith(
+      '/api/alumni',
+      expect.objectContaining({
+        query: expect.objectContaining({
+          page: 2,
+          major: 'CS',
+          company: 'Acme',
+          graduationYear: '2026',
+        }),
+      })
+    )
     await wrapper.get('input[name="q"]').setValue('Grace')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(mocks.navigate).toHaveBeenCalledWith({ path: '/people', query: { q: 'Grace', major: 'CS', company: 'Acme', graduationYear: '2026', sort: 'name_desc', limit: '20', page: '1' } })
+    expect(mocks.navigate).toHaveBeenCalledWith({
+      path: '/people',
+      query: {
+        q: 'Grace',
+        major: 'CS',
+        company: 'Acme',
+        graduationYear: '2026',
+        sort: 'name_desc',
+        limit: '20',
+        page: '1',
+      },
+    })
   })
   it('renders an empty publication-gated response without inventing profiles', async () => {
-    mocks.api.mockResolvedValue({ data: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0, hasNextPage: false, hasPreviousPage: false } })
+    mocks.api.mockResolvedValue({
+      data: [],
+      pagination: {
+        page: 1,
+        limit: 20,
+        total: 0,
+        totalPages: 0,
+        hasNextPage: false,
+        hasPreviousPage: false,
+      },
+    })
     wrapper = await mountSuspended(DirectoryPage, { route: '/people' })
     expect(wrapper.text()).toContain('No published profiles')
     expect(wrapper.find('li').exists()).toBe(false)
@@ -86,7 +154,11 @@ describe('alumni directory frontend', () => {
   it('shows loading and hides the old results while a route query changes', async () => {
     wrapper = await mountSuspended(DirectoryPage, { route: '/people' })
     let resolve!: (value: ReturnType<typeof page>) => void
-    mocks.api.mockReturnValueOnce(new Promise((done) => { resolve = done }))
+    mocks.api.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done
+      })
+    )
     mocks.route.query = { q: 'Grace' }
     mocks.route.fullPath = '/people?q=Grace'
     await flushPromises()
@@ -99,7 +171,7 @@ describe('alumni directory frontend', () => {
   it('redirects when the API reports session expiry', async () => {
     mocks.api.mockRejectedValue({ statusCode: 401 })
     wrapper = await mountSuspended(DirectoryPage, { route: '/people' })
-    expect(mocks.navigate).toHaveBeenCalledWith('/auth', { replace: true })
+    expect(mocks.navigate).toHaveBeenCalledWith('/login', { replace: true })
   })
 })
 
@@ -109,7 +181,10 @@ describe('alumni detail frontend', () => {
     wrapper = await mountSuspended(DetailPage, { route: '/people/owner' })
     expect(mocks.api).toHaveBeenCalledWith('/api/alumni/owner', undefined)
     expect(wrapper.text()).toContain(entry.biography)
-    expect(wrapper.get('a[href="https://github.com/ada"]').attributes()).toMatchObject({ target: '_blank', rel: 'noopener noreferrer' })
+    expect(wrapper.get('a[href="https://github.com/ada"]').attributes()).toMatchObject({
+      target: '_blank',
+      rel: 'noopener noreferrer',
+    })
     expect(wrapper.find('a[href^="javascript:"]').exists()).toBe(false)
     expect(wrapper.find('a[href^="mailto:"]').exists()).toBe(false)
   })

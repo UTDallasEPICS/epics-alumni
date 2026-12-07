@@ -2,13 +2,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
-import AuthPage from '../../app/pages/auth.vue'
+import loginPage from '../../app/pages/login.vue'
 
-const mocks = vi.hoisted(() => ({ send: vi.fn(), signIn: vi.fn(), toast: vi.fn(), navigate: vi.fn(), request: vi.fn(async () => null) }))
+const mocks = vi.hoisted(() => ({
+  send: vi.fn(),
+  signIn: vi.fn(),
+  toast: vi.fn(),
+  navigate: vi.fn(),
+  request: vi.fn(async () => null),
+}))
 mockNuxtImport('useToast', () => () => ({ add: mocks.toast }))
 mockNuxtImport('navigateTo', () => mocks.navigate)
 mockNuxtImport('useRequestFetch', () => () => mocks.request)
-vi.mock('../../app/utils/auth-client', () => ({ authClient: { emailOtp: { sendVerificationOtp: mocks.send }, signIn: { emailOtp: mocks.signIn } } }))
+vi.mock('../../app/utils/auth-client', () => ({
+  authClient: { emailOtp: { sendVerificationOtp: mocks.send }, signIn: { emailOtp: mocks.signIn } },
+}))
 let wrapper: VueWrapper
 beforeEach(() => {
   mocks.send.mockReset().mockResolvedValue({ error: null })
@@ -18,7 +26,7 @@ beforeEach(() => {
 })
 afterEach(() => wrapper?.unmount())
 async function mount() {
-  wrapper = await mountSuspended(AuthPage, { route: '/auth' })
+  wrapper = await mountSuspended(loginPage, { route: '/login' })
   await wrapper.get('input[type="email"]').setValue('owner@example.test')
 }
 async function submit() {
@@ -44,7 +52,9 @@ describe('existing OTP login UI', () => {
     mocks.send.mockRejectedValueOnce(new Error('Offline'))
     await submit()
     expect(wrapper.get('input[type="email"]').element).toHaveProperty('value', 'owner@example.test')
-    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Connection problem' }))
+    expect(mocks.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Connection problem' })
+    )
     await submit()
     expect(wrapper.text()).toContain('six-digit code')
   })
@@ -55,7 +65,9 @@ describe('existing OTP login UI', () => {
     mocks.signIn.mockResolvedValueOnce({ error: { message: 'Invalid code' } })
     await submit()
     expect(mocks.navigate).not.toHaveBeenCalledWith('/', { external: true })
-    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Invalid code', color: 'error' }))
+    expect(mocks.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ description: 'Invalid code', color: 'error' })
+    )
     await submit()
     expect(mocks.navigate).toHaveBeenCalledWith('/', { external: true })
   })
@@ -69,7 +81,11 @@ describe('existing OTP login UI', () => {
   it('prevents duplicate sends while a request is pending', async () => {
     await mount()
     let resolve!: (value: { error: null }) => void
-    mocks.send.mockReturnValueOnce(new Promise((done) => { resolve = done }))
+    mocks.send.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done
+      })
+    )
     await submit()
     await submit()
     expect(mocks.send).toHaveBeenCalledTimes(1)
@@ -79,14 +95,24 @@ describe('existing OTP login UI', () => {
   })
 })
 
-
 it('keeps the email step on delivery failure and allows a successful retry', async () => {
   await mount()
-  mocks.send.mockResolvedValueOnce({ error: { code: 'OTP_DELIVERY_UNAVAILABLE', message: 'Unable to send sign-in email. Please try again.' } })
+  mocks.send.mockResolvedValueOnce({
+    error: {
+      code: 'OTP_DELIVERY_UNAVAILABLE',
+      message: 'Unable to send sign-in email. Please try again.',
+    },
+  })
   await submit()
   expect(wrapper.find('input[type="email"]').exists()).toBe(true)
   expect(wrapper.findComponent({ name: 'UPinInput' }).exists()).toBe(false)
-  expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Unable to send code', description: 'Unable to send sign-in email. Please try again.', color: 'error' }))
+  expect(mocks.toast).toHaveBeenCalledWith(
+    expect.objectContaining({
+      title: 'Unable to send code',
+      description: 'Unable to send sign-in email. Please try again.',
+      color: 'error',
+    })
+  )
   expect(mocks.navigate).not.toHaveBeenCalled()
   await submit()
   expect(wrapper.findComponent({ name: 'UPinInput' }).exists()).toBe(true)
