@@ -118,6 +118,6 @@ describe('application shell (app.vue)', () => {
 
     expect(mocks.navigate).toHaveBeenCalledWith('/projects')
 
-    expect(searchInput.element.value).toBe('Ada')
+    expect((searchInput.element as HTMLInputElement).value).toBe('Ada')
   })
 })
