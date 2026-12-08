@@ -1,5 +1,5 @@
 import { relations } from 'drizzle-orm'
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import { createInsertSchema, createSelectSchema } from 'drizzle-zod'
 
 /* -------------------------------------------------------------------------- */
@@ -207,6 +207,14 @@ export const announcements = sqliteTable('announcements', {
 /*                                  Projects                                  */
 /* -------------------------------------------------------------------------- */
 
+/*
+ * One row represents one long-term/canonical EPICS project.
+ *
+ * Example:
+ *   EPICS Alumni Tracker
+ *
+ * Semester-specific information is stored separately in projectSemester.
+ */
 export const project = sqliteTable('project', {
   id: text('id')
     .primaryKey()
@@ -214,13 +222,9 @@ export const project = sqliteTable('project', {
 
   projectTitle: text('projectTitle').notNull(),
 
-  semester: text('semester').notNull(),
+  organization: text('organization'),
 
   projectCategory: text('projectCategory').notNull(),
-
-  status: text('status').notNull(),
-
-  description: text('description').notNull(),
 
   createdAt: integer('createdAt', { mode: 'timestamp' })
     .notNull()
@@ -231,6 +235,171 @@ export const project = sqliteTable('project', {
     .$defaultFn(() => new Date()),
 })
 
+/*
+ * One row represents one semester/version of a project.
+ *
+ * Example:
+ *   projectId = Alumni Tracker
+ *   term = Fall
+ *   year = 2026
+ *
+ * This lets a continuing project keep different descriptions/goals
+ * for different semesters without creating unrelated duplicate projects.
+ */
+export const projectSemester = sqliteTable(
+  'project_semester',
+  {
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+
+    projectId: text('projectId')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+
+    term: text('term').notNull(),
+
+    year: integer('year').notNull(),
+
+    status: text('status').notNull(),
+
+    description: text('description').notNull(),
+
+    /*
+     * Stored as text for now.
+     *
+     * The importer/seed can store a JSON string or another consistent
+     * format. We can introduce a stricter structure later if needed.
+     */
+    semesterGoals: text('semesterGoals'),
+
+    skills: text('skills'),
+
+    createdAt: integer('createdAt', { mode: 'timestamp' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+
+    updatedAt: integer('updatedAt', { mode: 'timestamp' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+
+  (table) => [
+    index('projectSemester_projectId_idx').on(table.projectId),
+
+    uniqueIndex('projectSemester_project_term_year_unique').on(
+      table.projectId,
+      table.term,
+      table.year
+    ),
+  ]
+)
+
+/* -------------------------------------------------------------------------- */
+/*                             EPICS Roster Data                              */
+/* -------------------------------------------------------------------------- */
+
+/*
+ * This represents a person imported from the official EPICS student report.
+ *
+ * It is intentionally separate from "user".
+ *
+ * A roster person may exist before they ever create an Alumni Tracker
+ * account. Once they create/verify an account, claimedUserId links the
+ * imported EPICS history to their real account.
+ */
+export const epicsRosterPerson = sqliteTable(
+  'epics_roster_person',
+  {
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+
+    ssoId: text('ssoId').notNull().unique(),
+
+    firstName: text('firstName').notNull(),
+
+    lastName: text('lastName').notNull(),
+
+    utdEmail: text('utdEmail').notNull().unique(),
+
+    /*
+     * This is the AccountCreationDate coming from the official EPICS report,
+     * NOT the Alumni Tracker account creation date.
+     */
+    epicsAccountCreatedAt: integer('epicsAccountCreatedAt', {
+      mode: 'timestamp',
+    }),
+
+    /*
+     * Null = this imported EPICS person has not claimed an Alumni Tracker
+     * account yet.
+     *
+     * Once matched/verified, this points to the real Better Auth user.
+     *
+     * We use SET NULL so deleting an app account does not erase official
+     * imported EPICS history.
+     */
+    claimedUserId: text('claimedUserId')
+      .unique()
+      .references(() => user.id, { onDelete: 'set null' }),
+
+    createdAt: integer('createdAt', { mode: 'timestamp' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+
+    updatedAt: integer('updatedAt', { mode: 'timestamp' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+
+  (table) => [index('epicsRosterPerson_claimedUserId_idx').on(table.claimedUserId)]
+)
+
+/*
+ * Official project history imported from the EPICS roster.
+ *
+ * Example:
+ *
+ *   Demo Student
+ *     -> EPICS Alumni Tracker
+ *     -> Fall 2026
+ *
+ * We do not need a second user_projects table because once the roster
+ * person is claimed, this same membership history belongs to that user.
+ */
+export const epicsRosterMembership = sqliteTable(
+  'epics_roster_membership',
+  {
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+
+    rosterPersonId: text('rosterPersonId')
+      .notNull()
+      .references(() => epicsRosterPerson.id, { onDelete: 'cascade' }),
+
+    projectSemesterId: text('projectSemesterId')
+      .notNull()
+      .references(() => projectSemester.id, { onDelete: 'cascade' }),
+
+    createdAt: integer('createdAt', { mode: 'timestamp' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+
+  (table) => [
+    index('epicsRosterMembership_person_idx').on(table.rosterPersonId),
+
+    index('epicsRosterMembership_projectSemester_idx').on(table.projectSemesterId),
+
+    uniqueIndex('epicsRosterMembership_person_projectSemester_unique').on(
+      table.rosterPersonId,
+      table.projectSemesterId
+    ),
+  ]
+)
+
 /* -------------------------------------------------------------------------- */
 /*                                 Relations                                  */
 /* -------------------------------------------------------------------------- */
@@ -240,6 +409,11 @@ export const userRelations = relations(user, ({ many, one }) => ({
   accounts: many(account),
   profile: one(profile),
   announcements: many(announcements),
+
+  epicsRosterPerson: one(epicsRosterPerson, {
+    fields: [user.id],
+    references: [epicsRosterPerson.claimedUserId],
+  }),
 }))
 
 export const profileRelations = relations(profile, ({ one }) => ({
@@ -270,6 +444,40 @@ export const announcementRelations = relations(announcements, ({ one }) => ({
   }),
 }))
 
+export const projectRelations = relations(project, ({ many }) => ({
+  semesters: many(projectSemester),
+}))
+
+export const projectSemesterRelations = relations(projectSemester, ({ one, many }) => ({
+  project: one(project, {
+    fields: [projectSemester.projectId],
+    references: [project.id],
+  }),
+
+  rosterMemberships: many(epicsRosterMembership),
+}))
+
+export const epicsRosterPersonRelations = relations(epicsRosterPerson, ({ one, many }) => ({
+  claimedUser: one(user, {
+    fields: [epicsRosterPerson.claimedUserId],
+    references: [user.id],
+  }),
+
+  memberships: many(epicsRosterMembership),
+}))
+
+export const epicsRosterMembershipRelations = relations(epicsRosterMembership, ({ one }) => ({
+  rosterPerson: one(epicsRosterPerson, {
+    fields: [epicsRosterMembership.rosterPersonId],
+    references: [epicsRosterPerson.id],
+  }),
+
+  projectSemester: one(projectSemester, {
+    fields: [epicsRosterMembership.projectSemesterId],
+    references: [projectSemester.id],
+  }),
+}))
+
 /* -------------------------------------------------------------------------- */
 /*                                Zod Schemas                                 */
 /* -------------------------------------------------------------------------- */
@@ -294,3 +502,12 @@ export const insertAnnouncementSchema = createInsertSchema(announcements)
 
 export const selectProjectSchema = createSelectSchema(project)
 export const insertProjectSchema = createInsertSchema(project)
+
+export const selectProjectSemesterSchema = createSelectSchema(projectSemester)
+export const insertProjectSemesterSchema = createInsertSchema(projectSemester)
+
+export const selectEpicsRosterPersonSchema = createSelectSchema(epicsRosterPerson)
+export const insertEpicsRosterPersonSchema = createInsertSchema(epicsRosterPerson)
+
+export const selectEpicsRosterMembershipSchema = createSelectSchema(epicsRosterMembership)
+export const insertEpicsRosterMembershipSchema = createInsertSchema(epicsRosterMembership)

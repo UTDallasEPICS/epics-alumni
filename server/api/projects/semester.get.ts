@@ -1,13 +1,15 @@
-import { db } from '../../utils/db'
-import { project } from '../../db/schema'
 import { asc } from 'drizzle-orm'
+import { projectSemester } from '../../db/schema'
+import { db } from '../../utils/db'
 
-// List each semester once
-// Objects to strings
 export default defineEventHandler(async () => {
   const options = await db
-    .selectDistinct({ semester: project.semester })
-    .from(project)
-    .orderBy(asc(project.semester))
-  return options.map((option) => option.semester)
+    .selectDistinct({
+      term: projectSemester.term,
+      year: projectSemester.year,
+    })
+    .from(projectSemester)
+    .orderBy(asc(projectSemester.year), asc(projectSemester.term))
+
+  return options.map((option) => `${option.term} ${option.year}`)
 })
