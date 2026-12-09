@@ -1,395 +1,635 @@
 <script setup lang="ts">
-  const currentStep = ref(1)
-  const totalSteps = 4
+  import AccountInfoStep from '~/components/create-account/AccountInfoStep.vue'
+
+  type ProjectHistoryItem = {
+    projectTitle: string
+    term: string
+    year: number
+  }
+
+  type CreateAccountStep =
+    | 'epics-status'
+    | 'account-info'
+    | 'verify-email'
+    | 'email-verified'
+    | 'project-link'
+    | 'profile-info'
+    | 'review'
+
+  const toast = useToast()
+
+  const currentStep = ref<CreateAccountStep>('epics-status')
+
+  const isSendingOtp = ref(false)
+  const emailVerified = ref(false)
+  const verificationToken = ref('')
+  const isCreatingAccount = ref(false)
+
+  const accountEmailError = ref('')
 
   const form = reactive({
-    fullName: '',
+    isEpicsStudent: null as boolean | null,
+
+    firstName: '',
+    lastName: '',
     email: '',
-    verificationCode: '',
-    profileType: '',
+
+    matchedRosterPersonId: null as string | null,
+    matchedUtdId: '',
+    matchedFirstName: '',
+    matchedLastName: '',
+    matchedProjects: [] as ProjectHistoryItem[],
+
+    major: '',
     graduationYear: '',
+
+    contactEmail: '',
+    company: '',
+    jobTitle: '',
+    epicsConnection: '',
+
+    phoneNumber: '',
+    discord: '',
     linkedinUrl: '',
-    about: '',
+    githubUrl: '',
+    websiteUrl: '',
+    bio: '',
   })
 
-  const emailVerified = ref(false)
+  const totalSteps = computed(() => {
+    return form.isEpicsStudent === true ? 6 : 5
+  })
 
-  const stepTitles = [
-    'Create your account',
-    'Verify your email',
-    'Tell us about yourself',
-    'Complete your profile',
-  ]
+  const stepNumber = computed(() => {
+    switch (currentStep.value) {
+      case 'epics-status':
+        return 1
 
-  const stepDescriptions = [
-    'Join the EPICS community and connect with students, alumni, and past projects.',
-    `We sent a verification code to ${form.email || 'your email'}.`,
-    'Help the EPICS community understand who you are.',
-    'Add some optional professional information. You can always update this later.',
-  ]
+      case 'account-info':
+        return 2
 
-  function nextStep() {
-    if (currentStep.value < totalSteps) {
-      currentStep.value++
+      case 'verify-email':
+      case 'email-verified':
+        return 3
+
+      case 'project-link':
+        return 4
+
+      case 'profile-info':
+        return form.isEpicsStudent === true ? 5 : 4
+
+      case 'review':
+        return form.isEpicsStudent === true ? 6 : 5
+
+      default:
+        return 1
     }
+  })
+
+  const progressPercent = computed(() => {
+    return Math.round((stepNumber.value / totalSteps.value) * 100)
+  })
+
+  const stepTitle = computed(() => {
+    switch (currentStep.value) {
+      case 'epics-status':
+        return 'Create your account'
+
+      case 'account-info':
+        return 'Tell us who you are'
+
+      case 'verify-email':
+        return 'Verify your email'
+
+      case 'email-verified':
+        return 'Email verified'
+
+      case 'project-link':
+        return 'Link your EPICS project history'
+
+      case 'profile-info':
+        return 'Tell us about yourself'
+
+      case 'review':
+        return 'Review your information'
+
+      default:
+        return 'Create your account'
+    }
+  })
+
+  const stepDescription = computed(() => {
+    switch (currentStep.value) {
+      case 'epics-status':
+        return 'First, tell us whether you are currently or have previously been an EPICS student.'
+
+      case 'account-info':
+        return 'Enter your name and the email you would like to use for your Alumni Tracker account.'
+
+      case 'verify-email':
+        return 'Verify that you have access to this email before continuing.'
+
+      case 'email-verified':
+        return 'Your email has been successfully verified.'
+
+      case 'project-link':
+        return 'Enter your UTD ID so we can find your existing EPICS project history.'
+
+      case 'profile-info':
+        return form.isEpicsStudent === true
+          ? 'Add your graduation year and any profile or contact information you would like to share.'
+          : 'Add any professional or contact information you would like to share.'
+
+      case 'review':
+        return 'Make sure everything looks correct before creating your Alumni Tracker account.'
+
+      default:
+        return ''
+    }
+  })
+
+  function getErrorMessage(error: unknown) {
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'data' in error &&
+      typeof error.data === 'object' &&
+      error.data !== null
+    ) {
+      const data = error.data as {
+        statusMessage?: string
+        message?: string
+      }
+
+      return data.statusMessage || data.message || ''
+    }
+
+    if (error instanceof Error) {
+      return error.message
+    }
+
+    return ''
   }
 
-  function previousStep() {
-    if (currentStep.value > 1) {
-      currentStep.value--
-    }
-  }
-
-  function handleAccountStep() {
-    if (!form.fullName || !form.email) {
+  function goToAccountInfo() {
+    if (form.isEpicsStudent === null) {
       return
     }
 
-    // Later:
-    // Call POST /api/auth/send-otp here.
+    accountEmailError.value = ''
 
-    nextStep()
+    currentStep.value = 'account-info'
   }
 
-  function handleVerification() {
-    if (!form.verificationCode) {
+  function goBackToEpicsStatus() {
+    accountEmailError.value = ''
+
+    currentStep.value = 'epics-status'
+  }
+
+  async function continueFromAccountInfo() {
+    if (
+      !form.firstName.trim() ||
+      !form.lastName.trim() ||
+      !form.email.trim() ||
+      isSendingOtp.value
+    ) {
       return
     }
 
-    // TEMPORARY UI ONLY:
-    // Later this will call POST /api/auth/verify-otp.
+    accountEmailError.value = ''
+
+    isSendingOtp.value = true
+
+    try {
+      const email = form.email.trim().toLowerCase()
+
+      await $fetch('/api/create-account/send-otp', {
+        method: 'POST',
+
+        body: {
+          email,
+        },
+      })
+
+      form.firstName = form.firstName.trim()
+      form.lastName = form.lastName.trim()
+      form.email = email
+
+      emailVerified.value = false
+      verificationToken.value = ''
+
+      currentStep.value = 'verify-email'
+
+      toast.add({
+        title: 'Code sent',
+        description: `A verification code was sent to ${form.email}.`,
+        color: 'success',
+      })
+    } catch (error) {
+      const message = getErrorMessage(error)
+
+      if (message === 'An account with this email already exists. Please sign in instead.') {
+        accountEmailError.value = message
+        return
+      }
+
+      toast.add({
+        title: 'Unable to send verification code',
+        description:
+          message ||
+          'A connection problem occurred. Your information has been kept. Please try again.',
+        color: 'error',
+      })
+    } finally {
+      isSendingOtp.value = false
+    }
+  }
+
+  function goBackToAccountInfo() {
+    emailVerified.value = false
+    verificationToken.value = ''
+
+    accountEmailError.value = ''
+
+    currentStep.value = 'account-info'
+  }
+
+  function handleEmailVerified(token: string) {
+    verificationToken.value = token
     emailVerified.value = true
 
-    nextStep()
+    currentStep.value = 'email-verified'
   }
 
-  function handleProfileBasics() {
-    if (!form.profileType) {
+  function continueAfterVerification() {
+    if (!emailVerified.value || !verificationToken.value) {
       return
     }
 
-    nextStep()
-  }
+    if (form.isEpicsStudent === true) {
+      currentStep.value = 'project-link'
 
-  function finishSignup() {
-    if (!emailVerified.value) {
       return
     }
 
-    // Nothing is being saved yet.
-    // Later this will call the final create-account API.
-    console.log('Finished account setup:', form)
+    currentStep.value = 'profile-info'
+  }
+
+  function goBackFromProjectLink() {
+    currentStep.value = 'email-verified'
+  }
+
+  function handleProjectConfirmed(value: {
+    rosterPersonId: string
+    utdId: string
+    firstName: string
+    lastName: string
+    projects: ProjectHistoryItem[]
+  }) {
+    form.matchedRosterPersonId = value.rosterPersonId
+
+    form.matchedUtdId = value.utdId
+
+    form.matchedFirstName = value.firstName
+
+    form.matchedLastName = value.lastName
+
+    form.matchedProjects = value.projects
+
+    toast.add({
+      title: 'EPICS history confirmed',
+      description:
+        'Your EPICS record has been selected. It will not be linked until you finish creating your account.',
+      color: 'success',
+    })
+
+    currentStep.value = 'profile-info'
+  }
+
+  function skipProjectLink() {
+    form.matchedRosterPersonId = null
+    form.matchedUtdId = ''
+    form.matchedFirstName = ''
+    form.matchedLastName = ''
+    form.matchedProjects = []
+
+    toast.add({
+      title: 'EPICS history skipped',
+      description: 'You can continue creating your account and link your EPICS history later.',
+      color: 'success',
+    })
+
+    currentStep.value = 'profile-info'
+  }
+
+  function goBackFromProfileInfo() {
+    if (form.isEpicsStudent === true) {
+      currentStep.value = 'project-link'
+
+      return
+    }
+
+    currentStep.value = 'email-verified'
+  }
+
+  function continueFromProfileInfo() {
+    currentStep.value = 'review'
+  }
+
+  function goBackFromReview() {
+    if (isCreatingAccount.value) {
+      return
+    }
+
+    currentStep.value = 'profile-info'
+  }
+
+  async function createAccount() {
+    if (
+      isCreatingAccount.value ||
+      !emailVerified.value ||
+      !verificationToken.value ||
+      form.isEpicsStudent === null ||
+      (form.isEpicsStudent === true && !form.graduationYear.trim())
+    ) {
+      return
+    }
+
+    isCreatingAccount.value = true
+
+    try {
+      await $fetch('/api/create-account', {
+        method: 'POST',
+
+        body: {
+          isEpicsStudent: form.isEpicsStudent,
+
+          firstName: form.firstName,
+
+          lastName: form.lastName,
+
+          email: form.email,
+
+          verificationToken: verificationToken.value,
+
+          matchedRosterPersonId: form.matchedRosterPersonId,
+
+          major: form.major,
+
+          graduationYear: form.graduationYear,
+
+          contactEmail: form.contactEmail,
+
+          company: form.company,
+
+          jobTitle: form.jobTitle,
+
+          epicsConnection: form.epicsConnection,
+
+          phoneNumber: form.phoneNumber,
+
+          discord: form.discord,
+
+          linkedinUrl: form.linkedinUrl,
+
+          githubUrl: form.githubUrl,
+
+          websiteUrl: form.websiteUrl,
+
+          bio: form.bio,
+        },
+      })
+
+      verificationToken.value = ''
+      emailVerified.value = false
+
+      toast.add({
+        title: 'Account created',
+        description:
+          'Your Alumni Tracker account was created successfully. Sign in using your verified email.',
+        color: 'success',
+      })
+
+      await navigateTo('/login')
+    } catch (error) {
+      const message = getErrorMessage(error)
+
+      toast.add({
+        title: 'Unable to create account',
+        description: message || 'Your account could not be created. Please try again.',
+        color: 'error',
+      })
+    } finally {
+      isCreatingAccount.value = false
+    }
   }
 </script>
 
 <template>
-  <div class="create-account-page">
-    <div class="account-card">
-      <!-- Logo -->
-      <NuxtLink to="/" class="logo-link" aria-label="Go to home">
-        <img src="/images/epics-logo.png" alt="EPICS logo" class="logo" />
-      </NuxtLink>
+  <main class="create-account-page">
+    <section class="create-account-card">
+      <div class="brand-section">
+        <img src="/images/epics-logo.png" alt="UTDesign EPICS" class="epics-logo-image" />
+      </div>
 
-      <!-- Progress -->
       <div class="progress-section">
         <div class="progress-info">
-          <span>Step {{ currentStep }} of {{ totalSteps }}</span>
-          <span>{{ Math.round((currentStep / totalSteps) * 100) }}%</span>
+          <span>
+            Step {{ stepNumber }} of
+            {{ totalSteps }}
+          </span>
+
+          <span> {{ progressPercent }}% </span>
         </div>
 
-        <div class="progress-bar">
+        <div class="progress-track">
           <div
             class="progress-fill"
-            :style="{ width: `${(currentStep / totalSteps) * 100}%` }"
-          ></div>
+            :style="{
+              width: `${progressPercent}%`,
+            }"
+          />
         </div>
       </div>
 
-      <!-- Heading -->
-      <div class="header">
-        <h1>{{ stepTitles[currentStep - 1] }}</h1>
+      <div class="heading">
+        <h1>
+          {{ stepTitle }}
+        </h1>
 
-        <p>{{ stepDescriptions[currentStep - 1] }}</p>
+        <p>
+          {{ stepDescription }}
+        </p>
       </div>
 
-      <!-- STEP 1: Account -->
-      <form v-if="currentStep === 1" class="account-form" @submit.prevent="handleAccountStep">
-        <div class="field">
-          <label for="full-name">Full name</label>
+      <CreateAccountEpicsStatusStep
+        v-if="currentStep === 'epics-status'"
+        v-model="form.isEpicsStudent"
+        @next="goToAccountInfo"
+      />
 
-          <div class="input-wrapper">
-            <span class="material-symbols-outlined field-icon"> person </span>
+      <AccountInfoStep
+        v-else-if="currentStep === 'account-info'"
+        v-model:first-name="form.firstName"
+        v-model:last-name="form.lastName"
+        v-model:email="form.email"
+        :email-error="accountEmailError"
+        @clear-email-error="accountEmailError = ''"
+        @back="goBackToEpicsStatus"
+        @next="continueFromAccountInfo"
+      />
 
-            <input
-              id="full-name"
-              v-model="form.fullName"
-              type="text"
-              placeholder="Enter your full name"
-              autocomplete="name"
-              required
-            />
-          </div>
+      <CreateAccountVerifyEmailStep
+        v-else-if="currentStep === 'verify-email'"
+        :email="form.email"
+        @back="goBackToAccountInfo"
+        @verified="handleEmailVerified"
+      />
+
+      <div v-else-if="currentStep === 'email-verified'" class="verified-step">
+        <div class="verified-icon">
+          <span class="material-symbols-outlined"> check_circle </span>
         </div>
 
-        <div class="field">
-          <label for="email">Email</label>
+        <div class="verified-content">
+          <p>
+            <strong>
+              {{ form.email }}
+            </strong>
 
-          <div class="input-wrapper">
-            <span class="material-symbols-outlined field-icon"> mail </span>
+            has been successfully verified.
+          </p>
 
-            <input
-              id="email"
-              v-model="form.email"
-              type="email"
-              placeholder="Enter your email"
-              autocomplete="email"
-              required
-            />
-          </div>
-
-          <p class="field-help">We’ll verify this email before you continue.</p>
+          <p class="verified-note">Your Alumni Tracker account has not been created yet.</p>
         </div>
 
-        <button type="submit" class="primary-button">
+        <button type="button" class="primary-button" @click="continueAfterVerification">
           Continue
 
           <span class="material-symbols-outlined"> arrow_forward </span>
         </button>
-      </form>
-
-      <!-- STEP 2: Email Verification -->
-      <form v-else-if="currentStep === 2" class="account-form" @submit.prevent="handleVerification">
-        <div class="verification-icon">
-          <span class="material-symbols-outlined"> mark_email_read </span>
-        </div>
-
-        <div class="field">
-          <label for="verification-code"> Verification code </label>
-
-          <div class="input-wrapper">
-            <span class="material-symbols-outlined field-icon"> password </span>
-
-            <input
-              id="verification-code"
-              v-model="form.verificationCode"
-              type="text"
-              inputmode="numeric"
-              maxlength="6"
-              placeholder="Enter verification code"
-              required
-            />
-          </div>
-
-          <p class="field-help">Enter the code sent to {{ form.email }}.</p>
-        </div>
-
-        <div class="button-row">
-          <button type="button" class="secondary-button" @click="previousStep">
-            <span class="material-symbols-outlined"> arrow_back </span>
-
-            Back
-          </button>
-
-          <button type="submit" class="primary-button">
-            Verify
-
-            <span class="material-symbols-outlined"> check </span>
-          </button>
-        </div>
-      </form>
-
-      <!-- STEP 3: Profile Basics -->
-      <form
-        v-else-if="currentStep === 3"
-        class="account-form"
-        @submit.prevent="handleProfileBasics"
-      >
-        <div class="field">
-          <label>I am a...</label>
-
-          <div class="profile-options">
-            <button
-              type="button"
-              class="profile-option"
-              :class="{ selected: form.profileType === 'Student' }"
-              @click="form.profileType = 'Student'"
-            >
-              <span class="material-symbols-outlined"> school </span>
-
-              <span>Student</span>
-            </button>
-
-            <button
-              type="button"
-              class="profile-option"
-              :class="{ selected: form.profileType === 'Alumni' }"
-              @click="form.profileType = 'Alumni'"
-            >
-              <span class="material-symbols-outlined"> workspace_premium </span>
-
-              <span>Alumni</span>
-            </button>
-
-            <button
-              type="button"
-              class="profile-option"
-              :class="{ selected: form.profileType === 'Mentor' }"
-              @click="form.profileType = 'Mentor'"
-            >
-              <span class="material-symbols-outlined"> groups </span>
-
-              <span>Mentor</span>
-            </button>
-          </div>
-        </div>
-
-        <div v-if="form.profileType === 'Student' || form.profileType === 'Alumni'" class="field">
-          <label for="graduation-year"> Graduation year </label>
-
-          <div class="input-wrapper">
-            <span class="material-symbols-outlined field-icon"> calendar_month </span>
-
-            <input
-              id="graduation-year"
-              v-model="form.graduationYear"
-              type="number"
-              placeholder="Example: 2027"
-              min="2000"
-              max="2100"
-            />
-          </div>
-        </div>
-
-        <div class="button-row">
-          <button type="button" class="secondary-button" @click="previousStep">
-            <span class="material-symbols-outlined"> arrow_back </span>
-
-            Back
-          </button>
-
-          <button type="submit" class="primary-button" :disabled="!form.profileType">
-            Continue
-
-            <span class="material-symbols-outlined"> arrow_forward </span>
-          </button>
-        </div>
-      </form>
-
-      <!-- STEP 4: Professional Info -->
-      <form v-else-if="currentStep === 4" class="account-form" @submit.prevent="finishSignup">
-        <div class="field">
-          <label for="linkedin">
-            LinkedIn
-            <span class="optional">(optional)</span>
-          </label>
-
-          <div class="input-wrapper">
-            <span class="material-symbols-outlined field-icon"> link </span>
-
-            <input
-              id="linkedin"
-              v-model="form.linkedinUrl"
-              type="url"
-              placeholder="LinkedIn profile URL"
-            />
-          </div>
-        </div>
-
-        <div class="field">
-          <label for="about">
-            About me
-            <span class="optional">(optional)</span>
-          </label>
-
-          <textarea
-            id="about"
-            v-model="form.about"
-            class="textarea"
-            placeholder="Tell the EPICS community a little about yourself..."
-            maxlength="500"
-          ></textarea>
-
-          <p class="character-count">{{ form.about.length }}/500</p>
-        </div>
-
-        <div class="button-row">
-          <button type="button" class="secondary-button" @click="previousStep">
-            <span class="material-symbols-outlined"> arrow_back </span>
-
-            Back
-          </button>
-
-          <button type="submit" class="primary-button">
-            Finish
-
-            <span class="material-symbols-outlined"> check_circle </span>
-          </button>
-        </div>
-      </form>
-
-      <!-- TEMPORARY: Skip steps while testing the UI -->
-      <button
-        v-if="currentStep < totalSteps"
-        type="button"
-        class="dev-button"
-        @click="currentStep++"
-      >
-        Skip for testing
-      </button>
-
-      <!-- Sign In -->
-      <div v-if="currentStep === 1" class="signin-section">
-        <span>Already have an account?</span>
-
-        <NuxtLink to="/auth" class="signin-link"> Sign in </NuxtLink>
       </div>
-    </div>
-  </div>
+
+      <CreateAccountProjectLinkStep
+        v-else-if="currentStep === 'project-link'"
+        @back="goBackFromProjectLink"
+        @confirmed="handleProjectConfirmed"
+        @skip="skipProjectLink"
+      />
+
+      <CreateAccountStudentProfileStep
+        v-else-if="currentStep === 'profile-info' && form.isEpicsStudent === true"
+        v-model:major="form.major"
+        v-model:graduation-year="form.graduationYear"
+        v-model:company="form.company"
+        v-model:job-title="form.jobTitle"
+        v-model:phone-number="form.phoneNumber"
+        v-model:discord="form.discord"
+        v-model:linkedin-url="form.linkedinUrl"
+        v-model:github-url="form.githubUrl"
+        v-model:website-url="form.websiteUrl"
+        v-model:bio="form.bio"
+        @back="goBackFromProfileInfo"
+        @next="continueFromProfileInfo"
+      />
+
+      <CreateAccountNonStudentProfileStep
+        v-else-if="currentStep === 'profile-info' && form.isEpicsStudent === false"
+        v-model:contact-email="form.contactEmail"
+        v-model:company="form.company"
+        v-model:job-title="form.jobTitle"
+        v-model:epics-connection="form.epicsConnection"
+        v-model:phone-number="form.phoneNumber"
+        v-model:discord="form.discord"
+        v-model:linkedin-url="form.linkedinUrl"
+        v-model:github-url="form.githubUrl"
+        v-model:website-url="form.websiteUrl"
+        v-model:bio="form.bio"
+        @back="goBackFromProfileInfo"
+        @next="continueFromProfileInfo"
+      />
+
+      <CreateAccountReviewStep
+        v-else-if="currentStep === 'review'"
+        :is-epics-student="form.isEpicsStudent"
+        :first-name="form.firstName"
+        :last-name="form.lastName"
+        :email="form.email"
+        :matched-utd-id="form.matchedUtdId"
+        :matched-first-name="form.matchedFirstName"
+        :matched-last-name="form.matchedLastName"
+        :matched-projects="form.matchedProjects"
+        :major="form.major"
+        :graduation-year="form.graduationYear"
+        :contact-email="form.contactEmail"
+        :company="form.company"
+        :job-title="form.jobTitle"
+        :epics-connection="form.epicsConnection"
+        :phone-number="form.phoneNumber"
+        :discord="form.discord"
+        :linkedin-url="form.linkedinUrl"
+        :github-url="form.githubUrl"
+        :website-url="form.websiteUrl"
+        :bio="form.bio"
+        :is-creating="isCreatingAccount"
+        @back="goBackFromReview"
+        @create="createAccount"
+      />
+
+      <div
+        v-if="currentStep === 'epics-status' || currentStep === 'account-info'"
+        class="signin-section"
+      >
+        <span> Already have an account? </span>
+
+        <NuxtLink to="/login"> Sign in </NuxtLink>
+      </div>
+    </section>
+  </main>
 </template>
 
 <style scoped>
   .create-account-page {
-    min-height: calc(100vh - 86px);
-    background-color: #f3f4f3;
+    min-height: 100vh;
 
     display: flex;
-    justify-content: center;
-    align-items: flex-start;
-
-    padding: 64px 24px;
-    box-sizing: border-box;
-  }
-
-  .account-card {
-    width: 100%;
-    max-width: 540px;
-
-    background-color: white;
-
-    border: 1px solid #dee4e0;
-    border-radius: 18px;
-
-    padding: 42px;
-    box-sizing: border-box;
-
-    box-shadow: 0 8px 28px rgba(21, 71, 52, 0.08);
-  }
-
-  /* Logo */
-
-  .logo-link {
-    display: inline-flex;
     align-items: center;
+    justify-content: center;
 
-    margin-bottom: 28px;
+    padding: 48px 24px;
+
+    background: linear-gradient(180deg, #f6f7f6 0%, #eef1ef 100%);
   }
 
-  .logo {
-    width: 92px;
+  .create-account-card {
+    width: min(100%, 540px);
+
+    padding: 42px 48px 40px;
+
+    background-color: #ffffff;
+
+    border: 1px solid #d8ddda;
+    border-radius: 20px;
+
+    box-shadow: 0 18px 50px rgb(0 0 0 / 8%);
+  }
+
+  .brand-section {
+    text-align: center;
+  }
+
+  .epics-logo-image {
+    display: block;
+
+    width: 150px;
+    max-width: 100%;
     height: auto;
-  }
 
-  /* Progress */
+    margin: 0 auto 26px;
+
+    object-fit: contain;
+  }
 
   .progress-section {
     margin-bottom: 28px;
@@ -397,25 +637,26 @@
 
   .progress-info {
     display: flex;
+    align-items: center;
     justify-content: space-between;
 
     margin-bottom: 8px;
 
-    color: #66716b;
+    color: #727c77;
 
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 600;
   }
 
-  .progress-bar {
+  .progress-track {
     width: 100%;
-    height: 6px;
-
-    background-color: #e6ebe8;
-
-    border-radius: 999px;
+    height: 5px;
 
     overflow: hidden;
+
+    background-color: #e5e9e7;
+
+    border-radius: 999px;
   }
 
   .progress-fill {
@@ -423,134 +664,55 @@
 
     background-color: #154734;
 
-    border-radius: 999px;
+    border-radius: inherit;
 
-    transition: width 0.3s ease;
+    transition: width 0.25s ease;
   }
 
-  /* Header */
+  .heading {
+    margin-bottom: 30px;
 
-  .header {
-    margin-bottom: 32px;
+    text-align: center;
   }
 
-  .header h1 {
+  .heading h1 {
     margin: 0;
 
-    color: #202823;
+    color: #173f32;
 
-    font-size: 32px;
-    font-weight: 700;
-    line-height: 1.2;
+    font-size: 2rem;
+    font-weight: 750;
+    line-height: 1.15;
   }
 
-  .header p {
-    margin: 12px 0 0;
+  .heading p {
+    max-width: 420px;
 
-    color: #66716b;
+    margin: 12px auto 0;
 
-    font-size: 16px;
-    line-height: 1.6;
+    color: #66706b;
+
+    font-size: 0.95rem;
+    line-height: 1.55;
   }
 
-  /* Form */
-
-  .account-form {
+  .verified-step {
     display: flex;
     flex-direction: column;
-
-    gap: 24px;
-  }
-
-  .field {
-    display: flex;
-    flex-direction: column;
-
-    gap: 8px;
-  }
-
-  .field label {
-    color: #202823;
-
-    font-size: 14px;
-    font-weight: 600;
-  }
-
-  .optional {
-    color: #87918b;
-
-    font-weight: 400;
-  }
-
-  .input-wrapper {
-    height: 52px;
-
-    display: flex;
     align-items: center;
 
-    background-color: #ffffff;
+    gap: 22px;
 
-    border: 1px solid #ccd5d0;
-    border-radius: 12px;
-
-    padding: 0 14px;
-
-    transition:
-      border-color 0.2s ease,
-      box-shadow 0.2s ease;
+    text-align: center;
   }
 
-  .input-wrapper:focus-within {
-    border-color: #154734;
-    box-shadow: 0 0 0 3px rgba(21, 71, 52, 0.1);
-  }
-
-  .field-icon {
-    color: #66716b;
-
-    font-size: 22px;
-
-    margin-right: 10px;
-  }
-
-  .input-wrapper input {
-    width: 100%;
-
-    border: none;
-    outline: none;
-
-    background: transparent;
-
-    color: #202823;
-
-    font-size: 16px;
-  }
-
-  .input-wrapper input::placeholder,
-  .textarea::placeholder {
-    color: #97a19b;
-  }
-
-  .field-help {
-    margin: 0;
-
-    color: #7a857f;
-
-    font-size: 13px;
-    line-height: 1.4;
-  }
-
-  /* Verification */
-
-  .verification-icon {
-    width: 66px;
-    height: 66px;
+  .verified-icon {
+    width: 72px;
+    height: 72px;
 
     display: flex;
     align-items: center;
     justify-content: center;
-
-    margin: 0 auto;
 
     background-color: #edf5f1;
     color: #154734;
@@ -558,111 +720,32 @@
     border-radius: 50%;
   }
 
-  .verification-icon .material-symbols-outlined {
-    font-size: 34px;
+  .verified-icon .material-symbols-outlined {
+    font-size: 42px;
   }
 
-  /* Profile Type */
-
-  .profile-options {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-
-    gap: 10px;
-  }
-
-  .profile-option {
-    min-height: 96px;
-
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-
-    gap: 8px;
-
-    background-color: white;
-    color: #66716b;
-
-    border: 1px solid #ccd5d0;
-    border-radius: 12px;
-
-    font-size: 14px;
-    font-weight: 600;
-
-    cursor: pointer;
-
-    transition:
-      border-color 0.2s ease,
-      background-color 0.2s ease,
-      color 0.2s ease;
-  }
-
-  .profile-option:hover {
-    border-color: #154734;
-  }
-
-  .profile-option.selected {
-    background-color: #edf5f1;
-    border-color: #154734;
-    color: #154734;
-  }
-
-  .profile-option .material-symbols-outlined {
-    font-size: 28px;
-  }
-
-  /* About */
-
-  .textarea {
-    min-height: 130px;
-
-    resize: vertical;
-
-    border: 1px solid #ccd5d0;
-    border-radius: 12px;
-    outline: none;
-
-    padding: 14px;
-
-    color: #202823;
-
-    font-family: inherit;
-    font-size: 15px;
-    line-height: 1.5;
-
-    box-sizing: border-box;
-
-    transition:
-      border-color 0.2s ease,
-      box-shadow 0.2s ease;
-  }
-
-  .textarea:focus {
-    border-color: #154734;
-    box-shadow: 0 0 0 3px rgba(21, 71, 52, 0.1);
-  }
-
-  .character-count {
+  .verified-content p {
     margin: 0;
 
-    align-self: flex-end;
+    color: #34423b;
 
-    color: #87918b;
-
-    font-size: 12px;
+    line-height: 1.55;
   }
 
-  /* Buttons */
-
-  .button-row {
-    display: flex;
-
-    gap: 12px;
+  .verified-content strong {
+    color: #173f32;
   }
 
-  .primary-button,
-  .secondary-button {
+  .verified-note {
+    margin-top: 8px !important;
+
+    color: #727c77 !important;
+
+    font-size: 0.9rem;
+  }
+
+  .primary-button {
+    width: 100%;
     height: 52px;
 
     display: flex;
@@ -671,7 +754,11 @@
 
     gap: 8px;
 
+    border: none;
     border-radius: 12px;
+
+    background-color: #154734;
+    color: #ffffff;
 
     font-size: 16px;
     font-weight: 600;
@@ -679,112 +766,50 @@
     cursor: pointer;
   }
 
-  .primary-button {
-    flex: 1;
-
-    border: none;
-
-    background-color: #154734;
-    color: white;
-  }
-
   .primary-button:hover {
     background-color: #1d5a43;
   }
 
-  .primary-button:disabled {
-    background-color: #aeb9b3;
-
-    cursor: not-allowed;
-  }
-
-  .secondary-button {
-    border: 1px solid #ccd5d0;
-
-    background-color: white;
-    color: #154734;
-
-    padding: 0 20px;
-  }
-
-  .secondary-button:hover {
-    background-color: #f3f6f4;
-  }
-
-  .primary-button .material-symbols-outlined,
-  .secondary-button .material-symbols-outlined {
-    font-size: 21px;
-  }
-
-  /* Sign In */
-
   .signin-section {
-    margin-top: 28px;
-    padding-top: 24px;
-
-    border-top: 1px solid #e5e9e6;
-
     display: flex;
-    justify-content: center;
     align-items: center;
+    justify-content: center;
 
     gap: 6px;
 
-    color: #66716b;
+    margin-top: 30px;
+    padding-top: 22px;
+
+    border-top: 1px solid #e5e9e7;
+
+    color: #6c756f;
 
     font-size: 14px;
   }
 
-  .signin-link {
+  .signin-section a {
     color: #154734;
 
-    font-weight: 600;
+    font-weight: 700;
+
     text-decoration: none;
   }
 
-  .signin-link:hover {
+  .signin-section a:hover {
     text-decoration: underline;
   }
-
-  .dev-button {
-    width: 100%;
-
-    margin-top: 18px;
-
-    border: none;
-    background: transparent;
-
-    color: #66716b;
-
-    font-size: 13px;
-    text-decoration: underline;
-
-    cursor: pointer;
-  }
-
-  /* Responsive */
 
   @media (max-width: 600px) {
     .create-account-page {
-      padding: 32px 16px;
+      padding: 24px 14px;
     }
 
-    .account-card {
-      padding: 30px 22px;
-
-      border-radius: 16px;
+    .create-account-card {
+      padding: 32px 22px;
     }
 
-    .header h1 {
-      font-size: 28px;
-    }
-
-    .header p {
-      font-size: 15px;
-    }
-
-    .profile-options {
-      grid-template-columns: 1fr;
+    .heading h1 {
+      font-size: 1.7rem;
     }
   }
 </style>

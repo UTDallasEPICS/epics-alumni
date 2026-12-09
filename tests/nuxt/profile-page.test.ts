@@ -49,11 +49,11 @@ const mounted: VueWrapper[] = []
 
 const professional = {
   major: 'Computer Science',
-  company: '',
-  jobTitle: '',
+  company: 'Employer',
+  jobTitle: 'Engineer',
   linkedinUrl: 'https://www.linkedin.com/in/owner',
-  githubUrl: '',
-  websiteUrl: '',
+  githubUrl: 'https://github.com/owner',
+  websiteUrl: 'https://example.test',
 }
 
 beforeEach(() => {
@@ -61,16 +61,29 @@ beforeEach(() => {
     id: 'owner',
     name: 'Session Owner',
     email: 'owner@example.test',
+
+    isEpicsStudent: true,
+
     graduationYear: '2026',
+    major: 'Computer Science',
+
+    contactEmail: '',
+    epicsConnection: '',
+
+    company: 'Employer',
+    jobTitle: 'Engineer',
+
     biography: 'Stored biography',
     imageUrl: null,
 
     phoneNumber: '469-555-1234',
     discord: 'owner123',
 
-    directoryPublished: false,
+    linkedinUrl: 'https://www.linkedin.com/in/owner',
+    githubUrl: 'https://github.com/owner',
+    websiteUrl: 'https://example.test',
 
-    ...professional,
+    directoryPublished: false,
 
     onboarding: {
       completed: true,

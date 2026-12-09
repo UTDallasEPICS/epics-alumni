@@ -8,8 +8,8 @@ import { eq } from 'drizzle-orm'
 import { createApp, createError, eventHandler, toWebHandler } from 'h3'
 
 import * as schema from '../../server/db/schema'
-import getProfile from '../../server/api/profile.get'
-import putProfile from '../../server/api/profile.put'
+import getProfile from '../../server/api/profile/index.get'
+import putProfile from '../../server/api/profile/index.put'
 import { deriveOnboarding } from '../../shared/profile'
 
 const isolated = vi.hoisted(() => ({

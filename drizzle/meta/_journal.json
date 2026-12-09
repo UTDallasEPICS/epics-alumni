@@ -43,6 +43,55 @@
       "when": 1796688304791,
       "tag": "0005_past_micromacro",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796700085726,
+      "tag": "0006_spooky_metal_master",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796701270081,
+      "tag": "0007_vengeful_red_ghost",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796789602644,
+      "tag": "0008_careless_nemesis",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796797235609,
+      "tag": "0009_tan_forge",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796832341468,
+      "tag": "0010_thin_master_chief",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796832580572,
+      "tag": "0011_colorful_zzzax",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796848043204,
+      "tag": "0012_rainy_madame_web",
+      "breakpoints": true
     }
   ]
 }

@@ -3,7 +3,14 @@ import { auth } from '../utils/auth'
 
 // API paths that must stay reachable without a session. Better Auth's own
 // endpoints (sign-in, email OTP, get-session, etc.) live under /api/auth.
-const PUBLIC_PREFIXES = ['/api/auth', '/api/health']
+const PUBLIC_PREFIXES = [
+  '/api/auth',
+  '/api/health',
+  '/api/create-account/epics-history',
+  '/api/create-account/send-otp',
+  '/api/create-account/verify-otp',
+  '/api/create-account',
+]
 
 // Make the resolved session available to every downstream handler so routes
 // can read event.context.user / event.context.session instead of calling
@@ -33,7 +40,10 @@ export default defineEventHandler(async (event) => {
   })
 
   if (!session) {
-    throw createError({ statusCode: 401, statusMessage: 'Unauthorized' })
+    throw createError({
+      statusCode: 401,
+      statusMessage: 'Unauthorized',
+    })
   }
 
   event.context.user = session.user

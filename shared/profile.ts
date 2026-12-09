@@ -14,18 +14,78 @@ export type ProfessionalFields = Record<ProfessionalField, string>
 
 export type OnboardingField = 'name' | 'graduationYear'
 
+export interface ProfileProjectSemester {
+  id: string
+  term: string
+  year: number
+  status: string
+  description: string
+  semesterGoals: string[]
+  skills: string[]
+}
+
+export interface ProfileProject {
+  id: string
+  projectTitle: string
+  organization: string
+  projectCategory: string
+  semesters: ProfileProjectSemester[]
+}
+
 export interface ProfileResponse extends ProfessionalFields {
   id: string
   name: string
   email: string
+
+  isEpicsStudent: boolean
+
   graduationYear: string
+  major: string
+
+  contactEmail: string
+  epicsConnection: string
+
+  company: string
+  jobTitle: string
+
   biography: string
+
+  /*
+   * Cropped avatar.
+   *
+   * This is the image shown on:
+   * - profile
+   * - directory
+   * - search
+   * - avatar popup
+   * - anywhere else we display the user's avatar
+   */
   imageUrl: string | null
+
+  /*
+   * Original un-cropped photo.
+   *
+   * This should only be used by the profile owner
+   * when reopening the photo editor.
+   */
+  originalImageUrl?: string | null
 
   phoneNumber: string
   discord: string
 
+  linkedinUrl: string
+  githubUrl: string
+  websiteUrl: string
+
   directoryPublished: boolean
+
+  /*
+   * GET /api/profile supplies this.
+   *
+   * It stays optional so profile updates do not need to re-send
+   * the user's official EPICS history.
+   */
+  projects?: ProfileProject[]
 
   onboarding: {
     completed: boolean
@@ -41,6 +101,7 @@ export function isGraduationYear(year: string): boolean {
 
 export function deriveOnboarding(values: {
   name: string
+  isEpicsStudent?: boolean
   graduationYear: string
 }): ProfileResponse['onboarding'] {
   const missingFields: OnboardingField[] = []
@@ -49,7 +110,7 @@ export function deriveOnboarding(values: {
     missingFields.push('name')
   }
 
-  if (!isGraduationYear(values.graduationYear)) {
+  if (values.isEpicsStudent === true && !isGraduationYear(values.graduationYear)) {
     missingFields.push('graduationYear')
   }
 
@@ -78,13 +139,9 @@ function isPublicHostname(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/\.$/, '')
 
   if (host.startsWith('[')) {
-    // URL already validates and canonicalizes IPv6 literals.
-    // Expand compressed groups so mapped IPv4 addresses cannot
-    // disguise a private destination.
     const halves = host.slice(1, -1).split('::')
 
     const left = halves[0] ? halves[0].split(':') : []
-
     const right = halves[1] ? halves[1].split(':') : []
 
     const groups = (
@@ -173,6 +230,19 @@ const professionalUrl = (field: 'linkedinUrl' | 'githubUrl' | 'websiteUrl') =>
     )
     .optional()
 
+const optionalContactEmail = z
+  .string()
+  .trim()
+  .max(320)
+  .refine((value) => {
+    if (value === '') {
+      return true
+    }
+
+    return z.string().email().safeParse(value).success
+  }, 'Enter a valid work or contact email.')
+  .optional()
+
 export const profileUpdateSchema = z.strictObject({
   name: z
     .string()
@@ -187,13 +257,21 @@ export const profileUpdateSchema = z.strictObject({
       'Graduation year must be empty or a four-digit year from 1900 to 2100.'
     ),
 
-  biography: z.string().max(2000, 'Biography must be 2000 characters or fewer.'),
-
   major: z.string().trim().max(120).optional(),
+
+  contactEmail: optionalContactEmail,
+
+  epicsConnection: z
+    .string()
+    .trim()
+    .max(160, 'Connection to EPICS must be 160 characters or fewer.')
+    .optional(),
 
   company: z.string().trim().max(160).optional(),
 
   jobTitle: z.string().trim().max(160).optional(),
+
+  biography: z.string().max(2000, 'Biography must be 2000 characters or fewer.'),
 
   linkedinUrl: professionalUrl('linkedinUrl'),
 
@@ -201,12 +279,6 @@ export const profileUpdateSchema = z.strictObject({
 
   websiteUrl: professionalUrl('websiteUrl'),
 
-  /*
-   * Contact fields
-   *
-   * Phone validation stays intentionally flexible so users
-   * can enter US or international formats.
-   */
   phoneNumber: z
     .string()
     .trim()
@@ -230,15 +302,12 @@ export const profileUpdateSchema = z.strictObject({
   directoryPublished: z.boolean().optional(),
 })
 
+export type ProfileUpdate = z.infer<typeof profileUpdateSchema>
+
 export const MAX_AVATAR_BYTES = 5 * 1024 * 1024
 
 export const AVATAR_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
 
-// Existing uploads use a Better Auth ID and a
-// crypto.randomUUID() filename.
-//
-// Keep this check shared by JSON responses,
-// uploads, and file retrieval.
 export function isAvatarStorageKey(value: unknown, userId: string): value is string {
   if (typeof value !== 'string' || !userId || /[^A-Za-z0-9_-]/.test(userId)) {
     return false
@@ -262,52 +331,113 @@ export function avatarUrl(userId: string, image: unknown): string | null {
     : null
 }
 
-export function toProfileResponse(
-  values: {
-    id: string
-    name: string
-    email: string
-    graduationYear: number | null
-    biography: string | null
-    image: string | null
+/*
+ * URL used only for the logged-in user's original profile photo.
+ *
+ * We will create this server endpoint next.
+ */
+export function originalAvatarUrl(userId: string, image: unknown): string | null {
+  return isAvatarStorageKey(image, userId)
+    ? `/api/users/${encodeURIComponent(userId)}/profile/original`
+    : null
+}
 
-    phoneNumber: string | null
-    discord: string | null
+export function toProfileResponse(values: {
+  id: string
+  name: string
+  email: string
+  image: string | null
 
-    directoryPublished?: boolean | null
-  } & Record<ProfessionalField, string | null>
-): ProfileResponse {
-  const professional = {
-    major: values.major ?? '',
-    company: values.company ?? '',
-    jobTitle: values.jobTitle ?? '',
-    linkedinUrl: values.linkedinUrl ?? '',
-    githubUrl: values.githubUrl ?? '',
-    websiteUrl: values.websiteUrl ?? '',
-  }
+  /*
+   * Optional temporarily so existing profile GET/PUT code
+   * continues compiling until we wire the database field in.
+   */
+  originalImage?: string | null
+
+  isEpicsStudent: boolean | null
+
+  graduationYear: number | null
+  major: string | null
+
+  contactEmail: string | null
+  epicsConnection: string | null
+
+  company: string | null
+  jobTitle: string | null
+
+  biography: string | null
+
+  phoneNumber: string | null
+  discord: string | null
+
+  linkedinUrl: string | null
+  githubUrl: string | null
+  websiteUrl: string | null
+
+  directoryPublished?: boolean | null
+
+  projects?: ProfileProject[]
+}): ProfileResponse {
+  const isEpicsStudent = values.isEpicsStudent === true
 
   const graduationYear = values.graduationYear === null ? '' : String(values.graduationYear)
 
   const onboarding = deriveOnboarding({
     name: values.name,
+    isEpicsStudent,
     graduationYear,
   })
 
-  return {
+  const response: ProfileResponse = {
     id: values.id,
     name: values.name,
     email: values.email,
-    graduationYear,
+
+    isEpicsStudent,
+
+    graduationYear: isEpicsStudent ? graduationYear : '',
+
+    major: isEpicsStudent ? (values.major ?? '') : '',
+
+    contactEmail: !isEpicsStudent ? (values.contactEmail ?? '') : '',
+
+    epicsConnection: !isEpicsStudent ? (values.epicsConnection ?? '') : '',
+
+    company: values.company ?? '',
+    jobTitle: values.jobTitle ?? '',
+
     biography: values.biography ?? '',
-    imageUrl: avatarUrl(values.id, values.image),
 
     phoneNumber: values.phoneNumber ?? '',
     discord: values.discord ?? '',
 
-    ...professional,
+    linkedinUrl: values.linkedinUrl ?? '',
+    githubUrl: values.githubUrl ?? '',
+    websiteUrl: values.websiteUrl ?? '',
+
+    /*
+     * Cropped version shown everywhere publicly.
+     */
+    imageUrl: avatarUrl(values.id, values.image),
+
+    /*
+     * Original version used only when reopening
+     * the owner's image editor.
+     */
+    originalImageUrl: originalAvatarUrl(values.id, values.originalImage),
 
     onboarding,
 
     directoryPublished: values.directoryPublished === true && onboarding.completed,
   }
+
+  /*
+   * Only GET /api/profile provides project history.
+   * PUT does not wipe the project's existing frontend data.
+   */
+  if (values.projects !== undefined) {
+    response.projects = values.projects
+  }
+
+  return response
 }

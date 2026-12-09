@@ -1,182 +1,380 @@
 <script setup lang="ts">
-  import { alumniQuerySchema, type AlumniDirectoryResponse } from '#shared/alumni'
+  import AppShell from '~/components/layout/AppShell.vue'
+  import PeopleFilter from '~/components/people/PeopleFilter.vue'
+  import PeopleGrid from '~/components/people/PeopleGrid.vue'
+
+  import {
+    peopleQuerySchema,
+    type PeopleDirectoryEntry,
+    type PeopleDirectoryResponse,
+    type PeopleType,
+  } from '#shared/people'
 
   const route = useRoute()
   const request = useRequestFetch()
-  const query = computed(() => alumniQuerySchema.safeParse(route.query))
-  const form = reactive({
-    q: '',
-    graduationYear: '',
-    major: '',
-    company: '',
-    jobTitle: '',
-    sort: 'name_asc',
-    limit: '20',
-  })
-  const validationError = ref('')
+
+  const profileType = ref<PeopleType | 'all'>('all')
+  const sort = ref<'name_asc' | 'name_desc'>('name_asc')
+  const search = ref('')
+
+  let searchTimer: ReturnType<typeof setTimeout> | undefined
+
+  const query = computed(() => peopleQuerySchema.safeParse(route.query))
+
+  const GROUPS: {
+    type: PeopleType
+    title: string
+  }[] = [
+    {
+      type: 'alumni',
+      title: 'Alumni',
+    },
+    {
+      type: 'student',
+      title: 'Current Students',
+    },
+    {
+      type: 'mentor',
+      title: 'Mentors',
+    },
+    {
+      type: 'sponsor',
+      title: 'Sponsors',
+    },
+    {
+      type: 'community',
+      title: 'Other Community',
+    },
+  ]
+
   watch(
     () => route.query,
     () => {
-      const values = query.value.success ? query.value.data : alumniQuerySchema.parse({})
-      Object.assign(form, {
-        q: values.q,
-        graduationYear: values.graduationYear ?? '',
-        major: values.major ?? '',
-        company: values.company ?? '',
-        jobTitle: values.jobTitle ?? '',
-        sort: values.sort,
-        limit: String(values.limit),
-      })
-      validationError.value = ''
+      const values = query.value.success ? query.value.data : peopleQuerySchema.parse({})
+
+      const selectedType = values.types && !values.types.includes(',') ? values.types : ''
+
+      profileType.value =
+        selectedType === 'alumni' ||
+        selectedType === 'student' ||
+        selectedType === 'mentor' ||
+        selectedType === 'sponsor' ||
+        selectedType === 'community'
+          ? selectedType
+          : 'all'
+
+      sort.value = values.sort
+      search.value = values.q
     },
-    { immediate: true }
+    {
+      immediate: true,
+    }
   )
 
   const { data, status, error, refresh } = await useAsyncData(
-    'alumni-directory',
+    'people-directory',
     () => {
-      if (!query.value.success)
+      if (!query.value.success) {
         throw createError({
           statusCode: 400,
-          statusMessage: 'Check the directory filters in the address.',
+          statusMessage: 'Invalid People directory filters.',
         })
-      return request<AlumniDirectoryResponse>('/api/alumni', { query: query.value.data })
+      }
+
+      return request<PeopleDirectoryResponse>('/api/people', {
+        query: query.value.data,
+      })
     },
-    { watch: [() => route.fullPath] }
+    {
+      watch: [() => route.fullPath],
+    }
   )
+
   watch(
     error,
     (value) => {
-      if (value?.statusCode === 401) void navigateTo('/login', { replace: true })
+      if (value?.statusCode === 401) {
+        void navigateTo('/login', {
+          replace: true,
+        })
+      }
     },
-    { immediate: true }
+    {
+      immediate: true,
+    }
   )
 
-  async function applyFilters() {
-    const values = Object.fromEntries(Object.entries(form).filter(([, value]) => value !== ''))
-    const parsed = alumniQuerySchema.safeParse(values)
-    if (!parsed.success) {
-      validationError.value =
-        'Use a four-digit graduation year from 1900 to 2100 and check your filters.'
+  const groupedPeople = computed(() => {
+    const people = data.value?.data ?? []
+
+    return GROUPS.map((group) => ({
+      ...group,
+      people: people.filter((person) => person.personType === group.type),
+    })).filter((group) => group.people.length > 0)
+  })
+
+  function currentQuery() {
+    const nextQuery: Record<string, string> = {}
+
+    if (profileType.value !== 'all') {
+      nextQuery.types = profileType.value
+    }
+
+    if (sort.value !== 'name_asc') {
+      nextQuery.sort = sort.value
+    }
+
+    const trimmedSearch = search.value.trim()
+
+    if (trimmedSearch) {
+      nextQuery.q = trimmedSearch
+    }
+
+    return nextQuery
+  }
+
+  watch([profileType, sort], async () => {
+    await navigateTo({
+      path: '/people',
+      query: currentQuery(),
+    })
+  })
+
+  watch(search, () => {
+    if (searchTimer) {
+      clearTimeout(searchTimer)
+    }
+
+    searchTimer = setTimeout(() => {
+      void navigateTo({
+        path: '/people',
+        query: currentQuery(),
+      })
+    }, 250)
+  })
+
+  onBeforeUnmount(() => {
+    if (searchTimer) {
+      clearTimeout(searchTimer)
+    }
+  })
+
+  function openProfile(person: PeopleDirectoryEntry) {
+    void navigateTo(`/people/${encodeURIComponent(person.id)}`)
+  }
+
+  async function changePage(page: number) {
+    if (!query.value.success || status.value === 'pending') {
       return
     }
-    validationError.value = ''
-    await navigateTo({ path: '/people', query: { ...values, page: '1' } })
-  }
-  async function changePage(page: number) {
-    if (!query.value.success || status.value === 'pending') return
-    await navigateTo({ path: '/people', query: { ...route.query, page: String(page) } })
+
+    const nextQuery = currentQuery()
+
+    if (page > 1) {
+      nextQuery.page = String(page)
+    }
+
+    await navigateTo({
+      path: '/people',
+      query: nextQuery,
+    })
   }
 </script>
 
 <template>
-  <UContainer class="space-y-6 py-8">
-    <header>
-      <h1 class="text-3xl font-semibold">Alumni directory</h1>
-      <p class="mt-2 text-gray-600">Find alumni who have chosen to share their profiles.</p>
-    </header>
-    <form class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" @submit.prevent="applyFilters">
-      <label class="grid gap-1"
-        >Name <UInput v-model="form.q" name="q" :maxlength="100" placeholder="Search by name"
-      /></label>
-      <label class="grid gap-1"
-        >Graduation year
-        <UInput
-          v-model="form.graduationYear"
-          name="graduationYear"
-          placeholder="2026"
-          :maxlength="4"
-      /></label>
-      <label class="grid gap-1"
-        >Major <UInput v-model="form.major" name="major" :maxlength="120"
-      /></label>
-      <label class="grid gap-1"
-        >Company <UInput v-model="form.company" name="company" :maxlength="120"
-      /></label>
-      <label class="grid gap-1"
-        >Job title <UInput v-model="form.jobTitle" name="jobTitle" :maxlength="120"
-      /></label>
-      <label class="grid gap-1"
-        >Sort
-        <select v-model="form.sort" name="sort" class="rounded border p-2">
-          <option value="name_asc">Name: A to Z</option>
-          <option value="name_desc">Name: Z to A</option>
-          <option value="graduation_year_asc">Graduation: oldest first</option>
-          <option value="graduation_year_desc">Graduation: newest first</option>
-        </select>
-      </label>
-      <label class="grid gap-1"
-        >Results per page
-        <select v-model="form.limit" name="limit" class="rounded border p-2">
-          <option>10</option>
-          <option>20</option>
-          <option>50</option>
-        </select>
-      </label>
-      <div class="flex items-end gap-3">
-        <UButton type="submit" :disabled="status === 'pending'">Search alumni</UButton>
-        <NuxtLink to="/people" class="underline">Clear filters</NuxtLink>
+  <main class="people-page">
+    <AppShell>
+      <div class="people-content">
+        <header class="page-heading">
+          <h1>Profiles</h1>
+
+          <PeopleFilter
+            v-model="profileType"
+            v-model:sort="sort"
+            v-model:search="search"
+            class="profile-filter"
+          />
+        </header>
+
+        <section class="directory-results" :aria-busy="status === 'pending'" aria-live="polite">
+          <div v-if="status === 'pending'" class="state-card" role="status">Loading profiles…</div>
+
+          <div v-else-if="error" class="state-card" role="alert">
+            <h2>Unable to load profiles</h2>
+            <p>Please try again.</p>
+
+            <button type="button" class="retry-button" @click="refresh()">Retry</button>
+          </div>
+
+          <template v-else-if="data">
+            <div v-if="!data.data.length" class="state-card">
+              <h2>No profiles found</h2>
+              <p>Try a different search or profile type.</p>
+            </div>
+
+            <div v-else-if="profileType === 'all'" class="profile-groups">
+              <section v-for="group in groupedPeople" :key="group.type" class="profile-group">
+                <div class="group-heading">
+                  <h2>{{ group.title }}</h2>
+                </div>
+
+                <PeopleGrid :people="group.people" @open="openProfile" />
+              </section>
+            </div>
+
+            <PeopleGrid v-else :people="data.data" @open="openProfile" />
+
+            <nav
+              v-if="data.pagination.totalPages > 1"
+              class="pagination"
+              aria-label="Profile directory pages"
+            >
+              <button
+                type="button"
+                class="page-button"
+                :disabled="!data.pagination.hasPreviousPage"
+                @click="changePage(data.pagination.page - 1)"
+              >
+                Previous
+              </button>
+
+              <span> Page {{ data.pagination.page }} of {{ data.pagination.totalPages }} </span>
+
+              <button
+                type="button"
+                class="page-button"
+                :disabled="!data.pagination.hasNextPage"
+                @click="changePage(data.pagination.page + 1)"
+              >
+                Next
+              </button>
+            </nav>
+          </template>
+        </section>
       </div>
-    </form>
-    <p v-if="validationError" role="alert">{{ validationError }}</p>
-    <section :aria-busy="status === 'pending'" aria-live="polite">
-      <p v-if="status === 'pending'" role="status">Loading alumni…</p>
-      <div v-else-if="error" role="alert">
-        <p>
-          {{
-            error.statusCode === 400
-              ? 'The directory filters are invalid. Clear them and try again.'
-              : 'Unable to load alumni. Please try again.'
-          }}
-        </p>
-        <UButton class="mt-3" @click="refresh()">Retry directory</UButton>
-      </div>
-      <template v-else-if="data">
-        <p v-if="!data.data.length" class="rounded border p-6">
-          No published profiles match these filters. Alumni appear here only after choosing to share
-          a completed profile.
-        </p>
-        <ul v-else class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <li v-for="alumnus in data.data" :key="alumnus.id" class="rounded border p-5">
-            <img
-              v-if="alumnus.imageUrl"
-              :src="alumnus.imageUrl"
-              :alt="alumnus.name"
-              class="mb-3 h-16 w-16 rounded-full object-cover"
-            />
-            <h2 class="text-xl font-semibold">
-              <NuxtLink :to="`/people/${encodeURIComponent(alumnus.id)}`" class="underline">{{
-                alumnus.name
-              }}</NuxtLink>
-            </h2>
-            <p v-if="alumnus.graduationYear">Class of {{ alumnus.graduationYear }}</p>
-            <p v-if="alumnus.major">{{ alumnus.major }}</p>
-            <p v-if="alumnus.jobTitle || alumnus.company">
-              {{ [alumnus.jobTitle, alumnus.company].filter(Boolean).join(' · ') }}
-            </p>
-          </li>
-        </ul>
-        <nav
-          v-if="data.pagination.total > 0"
-          aria-label="Directory pages"
-          class="mt-6 flex flex-wrap items-center gap-4"
-        >
-          <UButton
-            :disabled="!data.pagination.hasPreviousPage"
-            @click="changePage(data.pagination.page - 1)"
-            >Previous</UButton
-          >
-          <span
-            >Page {{ data.pagination.page }} of {{ data.pagination.totalPages }} ·
-            {{ data.pagination.total }} results</span
-          >
-          <UButton
-            :disabled="!data.pagination.hasNextPage"
-            @click="changePage(data.pagination.page + 1)"
-            >Next</UButton
-          >
-        </nav>
-      </template>
-    </section>
-  </UContainer>
+    </AppShell>
+  </main>
 </template>
+
+<style scoped>
+  .people-page {
+    min-height: 100vh;
+    background: #f3f2ef;
+    color: #18201c;
+  }
+
+  .people-content {
+    width: 100%;
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 34px 0 64px;
+  }
+
+  .page-heading {
+    margin-bottom: 26px;
+  }
+
+  .page-heading h1 {
+    margin: 0 0 14px;
+    color: #1b211e;
+    font-size: 28px;
+    font-weight: 700;
+  }
+
+  .profile-filter {
+    margin-top: 2px;
+  }
+
+  .directory-results {
+    min-height: 260px;
+  }
+
+  .profile-groups {
+    display: grid;
+    gap: 34px;
+  }
+
+  .profile-group {
+    min-width: 0;
+  }
+
+  .group-heading {
+    margin-bottom: 16px;
+    padding-bottom: 9px;
+    border-bottom: 1px solid #d2d6d4;
+  }
+
+  .group-heading h2 {
+    margin: 0;
+    color: #1f2823;
+    font-size: 20px;
+    font-weight: 700;
+  }
+
+  .state-card {
+    padding: 28px;
+    border: 1px solid #d9ddda;
+    border-radius: 10px;
+    background: #ffffff;
+    color: #69726d;
+  }
+
+  .state-card h2 {
+    margin: 0 0 6px;
+    color: #1e2521;
+    font-size: 19px;
+  }
+
+  .state-card p {
+    margin: 0;
+  }
+
+  .retry-button,
+  .page-button {
+    padding: 9px 14px;
+    border: 1px solid #cbd2ce;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #26302b;
+    cursor: pointer;
+    font: inherit;
+    font-weight: 700;
+  }
+
+  .retry-button {
+    margin-top: 14px;
+    border-color: #154734;
+    background: #154734;
+    color: #ffffff;
+  }
+
+  .pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    margin-top: 28px;
+    color: #69726d;
+    font-size: 14px;
+  }
+
+  .page-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+
+  @media (max-width: 760px) {
+    .people-content {
+      padding-top: 24px;
+      padding-bottom: 88px;
+    }
+
+    .page-heading h1 {
+      font-size: 26px;
+    }
+
+    .profile-groups {
+      gap: 28px;
+    }
+  }
+</style>

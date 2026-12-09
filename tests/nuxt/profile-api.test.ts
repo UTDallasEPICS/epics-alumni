@@ -6,8 +6,8 @@ import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
 import { eq } from 'drizzle-orm'
 import { createApp, createError, eventHandler, toWebHandler } from 'h3'
 import * as schema from '../../server/db/schema'
-import getProfile from '../../server/api/profile.get'
-import putProfile from '../../server/api/profile.put'
+import getProfile from '../../server/api/profile/index.get'
+import putProfile from '../../server/api/profile/index.put'
 
 const isolated = vi.hoisted(() => ({
   db: undefined as unknown as BetterSQLite3Database<typeof schema>,
