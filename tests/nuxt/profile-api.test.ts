@@ -200,6 +200,22 @@ describe('current-user profile handlers with real isolated SQLite', () => {
     })
   })
 
+  it('preserves omitted contact fields and clears only the contact sent as blank', async () => {
+    const contacts = { phoneNumber: '214-555-0100', discord: 'alumni' }
+    expect((await call('PUT', { ...valid, ...contacts })).status).toBe(200)
+    expect(await (await call('PUT', valid)).json()).toMatchObject(contacts)
+
+    expect((await call('PUT', { ...valid, discord: ' ' })).status).toBe(200)
+    expect(isolated.db.select().from(schema.profile).get()).toMatchObject({
+      phoneNumber: contacts.phoneNumber,
+      discord: null,
+    })
+
+    expect((await call('PUT', { ...valid, discord: 'updated' })).status).toBe(200)
+    expect((await call('PUT', { ...valid, phoneNumber: '' })).status).toBe(200)
+    expect(await (await call()).json()).toMatchObject({ phoneNumber: '', discord: 'updated' })
+  })
+
   it.each([
     ['major', 120],
     ['company', 160],
