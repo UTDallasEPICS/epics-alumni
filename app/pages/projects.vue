@@ -50,6 +50,7 @@
 )
   // When search or semester changes return to page one so skips correct rows
   watch([searchParam, semesterParam], () => {
+    projects.value = []
     skip.value = 0
     hasMore.value = true
   },
@@ -60,7 +61,10 @@
     useInfiniteScroll(
       window,
       () => {
-        skip.value += pageSize
+        // Ignore the trigger while a request is running or when there's nothing more.
+        if (status.value === 'pending' || !hasMore.value || projects.value.length === 0) return
+        // Use the real loaded count so skip can never get ahead of the list
+        skip.value = projects.value.length
       },
       {
         distance: 200,
