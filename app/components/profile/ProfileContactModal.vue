@@ -32,10 +32,10 @@
 
       <div class="contact-list">
         <a :href="`mailto:${profile.email}`" class="contact-row">
-          <span class="material-symbols-outlined"> mail </span>
+          <span class="material-symbols-outlined">mail</span>
 
           <span>
-            <small>Account email</small>
+            <small>Account / Contact Email</small>
             <strong>{{ profile.email }}</strong>
           </span>
         </a>
@@ -45,10 +45,10 @@
           :href="`mailto:${profile.contactEmail}`"
           class="contact-row"
         >
-          <span class="material-symbols-outlined"> alternate_email </span>
+          <span class="material-symbols-outlined">alternate_email</span>
 
           <span>
-            <small>Work / Contact Email</small>
+            <small>Extra Work / Contact Email</small>
             <strong>{{ profile.contactEmail }}</strong>
           </span>
         </a>
@@ -60,11 +60,20 @@
           rel="noopener noreferrer"
           class="contact-row"
         >
-          <span class="material-symbols-outlined"> link </span>
+          <span class="material-symbols-outlined">link</span>
 
           <span>
             <small>LinkedIn</small>
             <strong>{{ profile.linkedinUrl }}</strong>
+          </span>
+        </a>
+
+        <a v-if="profile.phoneNumber" :href="`tel:${profile.phoneNumber}`" class="contact-row">
+          <span class="material-symbols-outlined">call</span>
+
+          <span>
+            <small>Phone number</small>
+            <strong>{{ profile.phoneNumber }}</strong>
           </span>
         </a>
 
@@ -75,13 +84,31 @@
           rel="noopener noreferrer"
           class="contact-row"
         >
-          <span class="material-symbols-outlined"> code </span>
+          <span class="material-symbols-outlined">code</span>
 
           <span>
             <small>GitHub</small>
             <strong>{{ profile.githubUrl }}</strong>
           </span>
         </a>
+
+        <div v-if="profile.discord" class="contact-row">
+          <span class="material-symbols-outlined">forum</span>
+
+          <span>
+            <small>Discord</small>
+            <strong>{{ profile.discord }}</strong>
+          </span>
+        </div>
+
+        <div v-if="profile.otherContact && profile.otherContact.trim()" class="contact-row">
+          <span class="material-symbols-outlined">contact_page</span>
+
+          <span>
+            <small>Other form of contact</small>
+            <strong>{{ profile.otherContact }}</strong>
+          </span>
+        </div>
 
         <a
           v-if="profile.websiteUrl"
@@ -90,31 +117,13 @@
           rel="noopener noreferrer"
           class="contact-row"
         >
-          <span class="material-symbols-outlined"> language </span>
+          <span class="material-symbols-outlined">language</span>
 
           <span>
             <small>Website</small>
             <strong>{{ profile.websiteUrl }}</strong>
           </span>
         </a>
-
-        <a v-if="profile.phoneNumber" :href="`tel:${profile.phoneNumber}`" class="contact-row">
-          <span class="material-symbols-outlined"> call </span>
-
-          <span>
-            <small>Phone</small>
-            <strong>{{ profile.phoneNumber }}</strong>
-          </span>
-        </a>
-
-        <div v-if="profile.discord" class="contact-row">
-          <span class="material-symbols-outlined"> forum </span>
-
-          <span>
-            <small>Discord</small>
-            <strong>{{ profile.discord }}</strong>
-          </span>
-        </div>
       </div>
     </section>
   </div>

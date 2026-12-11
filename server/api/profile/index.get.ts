@@ -189,6 +189,8 @@ export default defineEventHandler((event) => {
 
           discord: profile.discord,
 
+          otherContact: profile.otherContact,
+
           githubUrl: profile.githubUrl,
 
           websiteUrl: profile.websiteUrl,

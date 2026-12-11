@@ -72,6 +72,7 @@ export interface ProfileResponse extends ProfessionalFields {
 
   phoneNumber: string
   discord: string
+  otherContact?: string
 
   linkedinUrl: string
   githubUrl: string
@@ -299,6 +300,12 @@ export const profileUpdateSchema = z.strictObject({
     .max(100, 'Discord username must be 100 characters or fewer.')
     .optional(),
 
+  otherContact: z
+    .string()
+    .trim()
+    .max(200, 'Other contact information must be 200 characters or fewer.')
+    .optional(),
+
   directoryPublished: z.boolean().optional(),
 })
 
@@ -333,8 +340,6 @@ export function avatarUrl(userId: string, image: unknown): string | null {
 
 /*
  * URL used only for the logged-in user's original profile photo.
- *
- * We will create this server endpoint next.
  */
 export function originalAvatarUrl(userId: string, image: unknown): string | null {
   return isAvatarStorageKey(image, userId)
@@ -348,10 +353,6 @@ export function toProfileResponse(values: {
   email: string
   image: string | null
 
-  /*
-   * Optional temporarily so existing profile GET/PUT code
-   * continues compiling until we wire the database field in.
-   */
   originalImage?: string | null
 
   isEpicsStudent: boolean | null
@@ -369,6 +370,7 @@ export function toProfileResponse(values: {
 
   phoneNumber: string | null
   discord: string | null
+  otherContact?: string | null
 
   linkedinUrl: string | null
   githubUrl: string | null
@@ -410,6 +412,7 @@ export function toProfileResponse(values: {
 
     phoneNumber: values.phoneNumber ?? '',
     discord: values.discord ?? '',
+    otherContact: values.otherContact ?? '',
 
     linkedinUrl: values.linkedinUrl ?? '',
     githubUrl: values.githubUrl ?? '',
@@ -428,7 +431,10 @@ export function toProfileResponse(values: {
 
     onboarding,
 
-    directoryPublished: values.directoryPublished === true && onboarding.completed,
+    directoryPublished:
+      values.directoryPublished === true &&
+      onboarding.completed &&
+      (!isEpicsStudent || Boolean(values.major?.trim())),
   }
 
   /*

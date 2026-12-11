@@ -80,6 +80,7 @@ export default defineEventHandler(async (event) => {
 
               phoneNumber: profile.phoneNumber,
               discord: profile.discord,
+              otherContact: profile.otherContact,
 
               linkedinUrl: profile.linkedinUrl,
               githubUrl: profile.githubUrl,
@@ -115,24 +116,11 @@ export default defineEventHandler(async (event) => {
           })
 
           /*
-           * Do not allow an incomplete profile to be published.
-           */
-          if (data.directoryPublished === true && !onboarding.completed) {
-            throw createError({
-              statusCode: 400,
-              statusMessage: isEpicsStudent
-                ? 'Complete your name and graduation year before publishing'
-                : 'Complete your profile before publishing',
-            })
-          }
-
-          /*
-           * Keep the existing publication setting unless the request
-           * explicitly changes it.
+           * Automatically publish eligible profiles. Publication is not
+           * a user-editable setting.
            */
           const directoryPublished =
-            onboarding.completed &&
-            (data.directoryPublished ?? previous?.directoryPublished ?? false)
+            onboarding.completed && (!isEpicsStudent || Boolean(data.major?.trim()))
 
           const now = new Date()
 
@@ -174,7 +162,7 @@ export default defineEventHandler(async (event) => {
           /*
            * Non-student-only fields.
            *
-           * Students do not use Work / Contact Email or
+           * Students do not use Extra Work / Contact Email or
            * Connection to EPICS.
            */
           const nonStudentFields = !isEpicsStudent
@@ -206,6 +194,19 @@ export default defineEventHandler(async (event) => {
               data.phoneNumber === undefined || data.phoneNumber === '' ? null : data.phoneNumber,
 
             discord: data.discord === undefined || data.discord === '' ? null : data.discord,
+
+            /*
+             * Preserve existing contact information if an older
+             * client does not include this field in its request.
+             *
+             * An explicit empty string clears the field.
+             */
+            otherContact:
+              data.otherContact === undefined
+                ? (previous?.otherContact ?? null)
+                : data.otherContact === ''
+                  ? null
+                  : data.otherContact,
 
             linkedinUrl:
               data.linkedinUrl === undefined || data.linkedinUrl === '' ? null : data.linkedinUrl,
@@ -273,9 +274,12 @@ export default defineEventHandler(async (event) => {
               linkedinUrl: profile.linkedinUrl,
               phoneNumber: profile.phoneNumber,
               discord: profile.discord,
+              otherContact: profile.otherContact,
 
               githubUrl: profile.githubUrl,
               websiteUrl: profile.websiteUrl,
+
+              originalImage: profile.originalImage,
 
               directoryPublished: profile.directoryPublished,
             })

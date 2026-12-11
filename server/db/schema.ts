@@ -94,6 +94,8 @@ export const profile = sqliteTable('profile', {
 
   discord: text('discord'),
 
+  otherContact: text('otherContact'),
+
   githubUrl: text('githubUrl'),
 
   websiteUrl: text('websiteUrl'),
@@ -281,6 +283,90 @@ export const announcements = sqliteTable(
       .notNull()
       .$defaultFn(() => new Date()),
   }
+)
+
+/*
+ * Subscription preference for EPICS-wide announcement notifications.
+ *
+ * No row means subscribed by default.
+ * A row is only needed after the user explicitly changes the preference.
+ */
+export const announcementSubscription = sqliteTable(
+  'announcement_subscription',
+
+  {
+    userId: text('userId')
+      .primaryKey()
+      .references(() => user.id, {
+        onDelete: 'cascade',
+      }),
+
+    subscribed: integer('subscribed', {
+      mode: 'boolean',
+    })
+      .notNull()
+      .default(true),
+
+    createdAt: integer('createdAt', {
+      mode: 'timestamp',
+    })
+      .notNull()
+      .$defaultFn(() => new Date()),
+
+    updatedAt: integer('updatedAt', {
+      mode: 'timestamp',
+    })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  }
+)
+
+/*
+ * One row is one user's notification for one announcement post.
+ *
+ * seenAt is set when that recipient visits the Notifications page.
+ */
+export const notification = sqliteTable(
+  'notification',
+
+  {
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+
+    recipientUserId: text('recipientUserId')
+      .notNull()
+      .references(() => user.id, {
+        onDelete: 'cascade',
+      }),
+
+    announcementId: text('announcementId')
+      .notNull()
+      .references(() => announcements.id, {
+        onDelete: 'cascade',
+      }),
+
+    seenAt: integer('seenAt', {
+      mode: 'timestamp',
+    }),
+
+    createdAt: integer('createdAt', {
+      mode: 'timestamp',
+    })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+
+  (table) => [
+    index('notification_recipientUser_idx').on(table.recipientUserId),
+
+    index('notification_announcement_idx').on(table.announcementId),
+
+    uniqueIndex('notification_recipient_announcement_unique').on(
+      table.recipientUserId,
+      table.announcementId
+    ),
+  ]
 )
 
 /* -------------------------------------------------------------------------- */
@@ -553,7 +639,7 @@ export const mentorPerson = sqliteTable(
      * Optional because an admin may initially know only the mentor's name.
      *
      * If an email is available, it helps admins identify/link the correct
-     * account later.
+     * Alumni Tracker account later.
      */
     email: text('email').unique(),
 
@@ -682,7 +768,6 @@ export const projectMentorAssignment = sqliteTable(
     index('projectMentorAssignment_mentorPerson_idx').on(table.mentorPersonId),
 
     index('projectMentorAssignment_projectSemester_idx').on(table.projectSemesterId),
-
     index('projectMentorAssignment_assignedByUser_idx').on(table.assignedByUserId),
 
     /*
@@ -711,6 +796,15 @@ export const userRelations = relations(
     profile: one(profile),
 
     announcements: many(announcements),
+
+    announcementSubscription: one(announcementSubscription, {
+      fields: [user.id],
+      references: [announcementSubscription.userId],
+    }),
+
+    notifications: many(notification, {
+      relationName: 'notificationRecipient',
+    }),
 
     epicsRosterPerson: one(epicsRosterPerson, {
       fields: [user.id],
@@ -770,10 +864,40 @@ export const accountRelations = relations(
 export const announcementRelations = relations(
   announcements,
 
-  ({ one }) => ({
+  ({ one, many }) => ({
     creator: one(user, {
       fields: [announcements.createdBy],
       references: [user.id],
+    }),
+
+    notifications: many(notification),
+  })
+)
+
+export const announcementSubscriptionRelations = relations(
+  announcementSubscription,
+
+  ({ one }) => ({
+    user: one(user, {
+      fields: [announcementSubscription.userId],
+      references: [user.id],
+    }),
+  })
+)
+
+export const notificationRelations = relations(
+  notification,
+
+  ({ one }) => ({
+    recipient: one(user, {
+      fields: [notification.recipientUserId],
+      references: [user.id],
+      relationName: 'notificationRecipient',
+    }),
+
+    announcement: one(announcements, {
+      fields: [notification.announcementId],
+      references: [announcements.id],
     }),
   })
 )
@@ -866,7 +990,7 @@ export const projectMentorAssignmentRelations = relations(
     /*
      * Mentor identity.
      *
-     * The identity may or may not have a linked user account.
+     * This identity may or may not have a linked user account.
      */
     mentorPerson: one(mentorPerson, {
       fields: [projectMentorAssignment.mentorPersonId],
@@ -875,7 +999,7 @@ export const projectMentorAssignmentRelations = relations(
     }),
 
     /*
-     * Project semester being mentored.
+     * Exact project semester being mentored.
      */
     projectSemester: one(projectSemester, {
       fields: [projectMentorAssignment.projectSemesterId],
@@ -886,7 +1010,7 @@ export const projectMentorAssignmentRelations = relations(
     /*
      * Admin/account that created this assignment.
      */
-    assignedByUser: one(user, {
+    assignedBy: one(user, {
       fields: [projectMentorAssignment.assignedByUserId],
 
       references: [user.id],
@@ -959,6 +1083,14 @@ export const insertVerificationSchema = createInsertSchema(verification)
 export const selectAnnouncementSchema = createSelectSchema(announcements)
 
 export const insertAnnouncementSchema = createInsertSchema(announcements)
+
+export const selectAnnouncementSubscriptionSchema = createSelectSchema(announcementSubscription)
+
+export const insertAnnouncementSubscriptionSchema = createInsertSchema(announcementSubscription)
+
+export const selectNotificationSchema = createSelectSchema(notification)
+
+export const insertNotificationSchema = createInsertSchema(notification)
 
 export const selectProjectSchema = createSelectSchema(project)
 

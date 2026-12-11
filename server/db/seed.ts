@@ -3,10 +3,9 @@ import 'dotenv/config'
 import { sqlite } from './seed/context'
 
 import { seedDevelopmentProjects } from './seed/projects'
-
 import { seedPeopleData } from './seed/people'
-
 import { enrichMockProjects } from './seed/project-enrichment'
+import { seedCommunityData } from './seed/community'
 
 async function main() {
   try {
@@ -25,7 +24,14 @@ async function main() {
     await seedPeopleData()
 
     /*
-     * 3. Normalize/enrich the same
+     * 3. Add demo community posts /
+     *    announcements attached to
+     *    existing seeded users.
+     */
+    await seedCommunityData()
+
+    /*
+     * 4. Normalize/enrich the same
      *    existing mock project dataset:
      *
      *    - New / Continuing only
@@ -46,22 +52,16 @@ async function main() {
     console.log('Expected People page order:')
 
     console.log('  1. Alumni')
-
     console.log('  2. Current Students')
-
     console.log('  3. Mentors')
-
     console.log('  4. Sponsors')
-
     console.log('  5. Other Community')
 
     console.log('')
     console.log('Create Account test UTD IDs:')
 
     console.log('  testepics001 -> unclaimed, two project semesters')
-
     console.log('  testepics002 -> already claimed')
-
     console.log('  doesnotexist -> not found')
   } finally {
     sqlite.close()

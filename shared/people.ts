@@ -129,6 +129,8 @@ export interface PublicPeopleProfileEntry extends PeopleDirectoryEntry {
 
   discord: string | null
 
+  otherContact?: string | null
+
   projects: PeopleProject[]
 }
 

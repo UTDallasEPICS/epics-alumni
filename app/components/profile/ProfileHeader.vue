@@ -23,34 +23,6 @@
       .toUpperCase()
   })
 
-  const studentSubtitle = computed(() => {
-    const parts: string[] = []
-
-    if (props.profile.graduationYear) {
-      parts.push(`Class of ${props.profile.graduationYear}`)
-    }
-
-    if (props.profile.major) {
-      parts.push(props.profile.major)
-    }
-
-    return parts.join(' · ')
-  })
-
-  const nonStudentSubtitle = computed(() => {
-    const parts: string[] = []
-
-    if (props.profile.epicsConnection) {
-      parts.push(props.profile.epicsConnection)
-    }
-
-    if (props.profile.company) {
-      parts.push(props.profile.company)
-    }
-
-    return parts.join(' · ')
-  })
-
   function handleAvatarClick() {
     if (props.isEditing) {
       emit('editPhoto')
@@ -94,22 +66,12 @@
         </h1>
 
         <template v-if="profile.isEpicsStudent">
-          <p class="profile-subtitle">
-            {{ studentSubtitle || 'EPICS Student' }}
-          </p>
-        </template>
-
-        <template v-else>
-          <p v-if="nonStudentSubtitle" class="profile-subtitle">
-            {{ nonStudentSubtitle }}
+          <p v-if="profile.major" class="profile-major">
+            {{ profile.major }}
           </p>
 
-          <p v-if="profile.jobTitle" class="profile-job-line">
-            {{ profile.jobTitle }}
-          </p>
-
-          <p v-if="!nonStudentSubtitle && !profile.jobTitle" class="profile-subtitle">
-            EPICS Community Member
+          <p v-if="profile.graduationYear" class="profile-graduation">
+            Class of {{ profile.graduationYear }}
           </p>
         </template>
       </div>
@@ -118,7 +80,7 @@
     <div v-if="!isEditing" class="header-actions">
       <button type="button" class="contact-button" @click="emit('contact')">Contact</button>
 
-      <button type="button" class="edit-button" @click="emit('edit')">Edit profile</button>
+      <button type="button" class="edit-button" @click="emit('edit')">Edit Profile</button>
     </div>
   </header>
 </template>
@@ -129,16 +91,16 @@
     align-items: center;
     justify-content: space-between;
 
-    gap: 32px;
+    gap: 28px;
 
-    padding: 56px 64px 36px;
+    padding: 48px 48px 32px;
   }
 
   .identity-section {
     display: flex;
     align-items: center;
 
-    gap: 38px;
+    gap: 32px;
 
     min-width: 0;
   }
@@ -153,7 +115,6 @@
 
     border: 0;
     border-radius: 50%;
-
     background: transparent;
 
     cursor: pointer;
@@ -170,21 +131,17 @@
   .profile-avatar {
     display: grid;
 
-    width: 176px;
-    height: 176px;
+    width: 130px;
+    height: 130px;
 
     place-items: center;
-
     overflow: hidden;
 
-    border: 5px solid #f2f4f3;
     border-radius: 50%;
+    background: #eeeeee;
 
-    background: #f1f3f2;
-
-    color: #000000;
-
-    font-size: 3.5rem;
+    color: #17211d;
+    font-size: 40px;
     font-weight: 700;
   }
 
@@ -198,19 +155,18 @@
   .avatar-edit-badge {
     position: absolute;
 
-    right: 8px;
-    bottom: 8px;
+    right: 2px;
+    bottom: 2px;
 
     display: grid;
 
-    width: 40px;
-    height: 40px;
+    width: 36px;
+    height: 36px;
 
     place-items: center;
 
     border: 3px solid #ffffff;
     border-radius: 50%;
-
     background: #ffffff;
 
     color: #154734;
@@ -219,7 +175,7 @@
   }
 
   .avatar-edit-badge .material-symbols-outlined {
-    font-size: 20px;
+    font-size: 18px;
   }
 
   .identity-copy {
@@ -229,31 +185,33 @@
   h1 {
     margin: 0;
 
-    color: #000000;
+    color: #17211d;
 
-    font-size: 36px;
+    font-size: 32px;
     font-weight: 500;
-    line-height: 1.15;
+    line-height: 1.2;
 
     overflow-wrap: anywhere;
   }
 
-  .profile-subtitle {
-    margin: 8px 0 0;
-
-    color: #6c746f;
-
-    font-size: 22px;
-
-    overflow-wrap: anywhere;
-  }
-
-  .profile-job-line {
-    margin: 6px 0 0;
+  .profile-major {
+    margin: 10px 0 0;
 
     color: #4d5953;
 
-    font-size: 17px;
+    font-size: 18px;
+    line-height: 1.4;
+
+    overflow-wrap: anywhere;
+  }
+
+  .profile-graduation {
+    margin: 5px 0 0;
+
+    color: #757d78;
+
+    font-size: 16px;
+    line-height: 1.4;
 
     overflow-wrap: anywhere;
   }
@@ -261,40 +219,41 @@
   .header-actions {
     display: flex;
     flex-direction: column;
-
     flex-shrink: 0;
 
-    gap: 12px;
+    gap: 10px;
   }
 
   .contact-button,
   .edit-button {
-    min-width: 165px;
+    min-width: 135px;
+    min-height: 44px;
 
-    padding: 14px 24px;
+    padding: 10px 18px;
 
     border: 0;
-    border-radius: 12px;
+    border-radius: 10px;
 
     cursor: pointer;
 
     font-family: inherit;
+    font-size: 14px;
     font-weight: 700;
+
+    transition: background-color 0.15s ease;
   }
 
   .contact-button {
-    background: #ec7100;
-
+    background: #154734;
     color: #ffffff;
   }
 
   .contact-button:hover {
-    background: #ca6100;
+    background: #103b2b;
   }
 
   .edit-button {
     background: #e8efeb;
-
     color: #154734;
   }
 
@@ -329,9 +288,7 @@
       width: 96px;
       height: 96px;
 
-      border-width: 4px;
-
-      font-size: 2rem;
+      font-size: 32px;
     }
 
     .avatar-edit-badge {
@@ -359,13 +316,13 @@
       font-size: 24px;
     }
 
-    .profile-subtitle {
-      margin-top: 5px;
+    .profile-major {
+      margin-top: 6px;
 
       font-size: 15px;
     }
 
-    .profile-job-line {
+    .profile-graduation {
       margin-top: 4px;
 
       font-size: 14px;
@@ -383,9 +340,7 @@
     .contact-button {
       min-width: 0;
 
-      padding: 11px 18px;
-
-      border-radius: 10px;
+      padding: 10px 18px;
     }
 
     .edit-button {

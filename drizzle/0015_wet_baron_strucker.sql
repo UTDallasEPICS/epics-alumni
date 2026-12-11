@@ -1,0 +1,1 @@
+CREATE INDEX `projectMentorAssignment_assignedByUser_idx` ON `project_mentor_assignment` (`assignedByUserId`);

@@ -151,6 +151,7 @@
       person.contactEmail ||
       person.phoneNumber ||
       person.discord ||
+      person.otherContact?.trim() ||
       person.linkedinUrl ||
       person.githubUrl ||
       person.websiteUrl
@@ -507,37 +508,13 @@
               <span class="material-symbols-outlined" aria-hidden="true"> mail </span>
 
               <div>
-                <span class="contact-label"> Email </span>
+                <span class="contact-label"> Extra Work / Contact Email </span>
 
                 <strong>
                   {{ data.contactEmail }}
                 </strong>
               </div>
             </a>
-
-            <a v-if="data.phoneNumber" :href="`tel:${data.phoneNumber}`" class="contact-item">
-              <span class="material-symbols-outlined" aria-hidden="true"> call </span>
-
-              <div>
-                <span class="contact-label"> Phone </span>
-
-                <strong>
-                  {{ data.phoneNumber }}
-                </strong>
-              </div>
-            </a>
-
-            <div v-if="data.discord" class="contact-item">
-              <span class="material-symbols-outlined" aria-hidden="true"> forum </span>
-
-              <div>
-                <span class="contact-label"> Discord </span>
-
-                <strong>
-                  {{ data.discord }}
-                </strong>
-              </div>
-            </div>
 
             <a
               v-if="data.linkedinUrl"
@@ -559,6 +536,18 @@
               </span>
             </a>
 
+            <a v-if="data.phoneNumber" :href="`tel:${data.phoneNumber}`" class="contact-item">
+              <span class="material-symbols-outlined" aria-hidden="true"> call </span>
+
+              <div>
+                <span class="contact-label"> Phone number </span>
+
+                <strong>
+                  {{ data.phoneNumber }}
+                </strong>
+              </div>
+            </a>
+
             <a
               v-if="data.githubUrl"
               :href="data.githubUrl"
@@ -578,6 +567,28 @@
                 open_in_new
               </span>
             </a>
+
+            <div v-if="data.discord" class="contact-item">
+              <span class="material-symbols-outlined" aria-hidden="true"> forum </span>
+
+              <div>
+                <span class="contact-label"> Discord </span>
+
+                <strong>
+                  {{ data.discord }}
+                </strong>
+              </div>
+            </div>
+
+            <div v-if="data.otherContact?.trim()" class="contact-item other-contact-item">
+              <span class="material-symbols-outlined" aria-hidden="true"> contact_page </span>
+
+              <div>
+                <span class="contact-label"> Other form of contact </span>
+
+                <strong>{{ data.otherContact }}</strong>
+              </div>
+            </div>
 
             <a
               v-if="data.websiteUrl"
@@ -1482,8 +1493,9 @@
 
   .contact-modal {
     width: min(480px, 100%);
+    max-height: calc(100dvh - 48px);
 
-    overflow: hidden;
+    overflow-y: auto;
 
     border-radius: 18px;
 
@@ -1611,6 +1623,11 @@
 
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .other-contact-item strong {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
   .external-icon {

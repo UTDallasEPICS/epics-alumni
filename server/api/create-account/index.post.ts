@@ -279,7 +279,7 @@ export default defineEventHandler(async (event) => {
 
         bio: emptyToNull(data.bio),
 
-        directoryPublished: false,
+        directoryPublished: !data.isEpicsStudent || Boolean(data.major.trim()),
 
         createdAt: now,
         updatedAt: now,

@@ -92,6 +92,34 @@
       "when": 1796848043204,
       "tag": "0012_rainy_madame_web",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1796982624400,
+      "tag": "0013_dashing_hairball",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1797016120485,
+      "tag": "0014_last_marten_broadcloak",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1797016363192,
+      "tag": "0015_wet_baron_strucker",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1797017828580,
+      "tag": "0016_publish_existing_profiles",
+      "breakpoints": true
     }
   ]
 }

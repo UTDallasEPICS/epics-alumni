@@ -96,6 +96,8 @@ const publicColumns = {
 
   discord: profile.discord,
 
+  otherContact: profile.otherContact,
+
   linkedinUrl: profile.linkedinUrl,
 
   githubUrl: profile.githubUrl,
@@ -270,6 +272,8 @@ export function queryPerson(
     phoneNumber: row.phoneNumber ?? null,
 
     discord: row.discord ?? null,
+
+    otherContact: row.otherContact ?? null,
 
     projects: queryProjects(database, id, base.isEpicsStudent, isMentor),
   }
