@@ -19,22 +19,37 @@
       .toUpperCase()
   }
 
-  const graduationText = computed(() => {
-    return props.person.graduationYear ? `Class of ${props.person.graduationYear}` : ''
-  })
+  const roleInfo = {
+    alumni: { label: 'Alumni', icon: 'school' },
+    student: { label: 'Student', icon: 'person' },
+    mentor: { label: 'Mentor', icon: 'groups' },
+    sponsor: { label: 'Sponsor', icon: 'business' },
+    community: { label: 'Community', icon: 'diversity_3' },
+  } as const
 
-  const description = computed(() => {
+  const role = computed(() => roleInfo[props.person.personType])
+
+  const details = computed(() => {
     const person = props.person
 
-    if (person.personType === 'student') {
-      return person.major ?? ''
-    }
-
-    if (person.personType === 'alumni') {
-      return [person.jobTitle, person.company].filter(Boolean).join(' · ')
-    }
-
-    return [person.jobTitle, person.company, person.epicsConnection].filter(Boolean).join(' · ')
+    return [
+      {
+        label: 'Graduation year',
+        value: person.graduationYear ? `Class of ${person.graduationYear}` : '',
+      },
+      {
+        label: 'Major',
+        value: person.major,
+      },
+      {
+        label: 'Job title',
+        value: person.jobTitle,
+      },
+      {
+        label: 'Company',
+        value: person.company,
+      },
+    ].filter((item) => item.value)
   })
 </script>
 
@@ -48,6 +63,14 @@
     @keydown.enter="emit('open', person)"
     @keydown.space.prevent="emit('open', person)"
   >
+    <span class="role-pill" :class="`role-${person.personType}`">
+      <span class="material-symbols-outlined" aria-hidden="true">
+        {{ role.icon }}
+      </span>
+
+      {{ role.label }}
+    </span>
+
     <span class="avatar" aria-hidden="true">
       <img v-if="person.imageUrl" :src="person.imageUrl" alt="" />
 
@@ -60,13 +83,15 @@
       {{ person.name }}
     </h2>
 
-    <p v-if="graduationText" class="profile-meta">
-      {{ graduationText }}
-    </p>
+    <dl v-if="details.length" class="profile-details">
+      <div v-for="detail in details" :key="detail.label" class="detail-box">
+        <dt class="sr-only-label">
+          {{ detail.label }}
+        </dt>
 
-    <p v-if="description" class="profile-description">
-      {{ description }}
-    </p>
+        <dd>{{ detail.value }}</dd>
+      </div>
+    </dl>
   </article>
 </template>
 
@@ -78,7 +103,7 @@
     align-items: center;
     flex-direction: column;
     justify-content: flex-start;
-    padding: 28px 16px 22px;
+    padding: 12px 16px 22px;
     border: 1px solid #d9ddda;
     border-radius: 10px;
     background: #ffffff;
@@ -102,6 +127,7 @@
     display: grid;
     width: 68px;
     height: 68px;
+    flex-shrink: 0;
     place-items: center;
     overflow: hidden;
     border-radius: 50%;
@@ -129,22 +155,86 @@
     white-space: nowrap;
   }
 
-  .profile-meta,
-  .profile-description {
-    width: 100%;
-    overflow: hidden;
-    margin: 9px 0 0;
-    color: #7d8581;
+  .role-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    align-self: flex-end;
+    margin: 0 -4px 10px 0;
+    padding: 4px 9px;
+    border-radius: 999px;
     font-size: 12px;
-    line-height: 1.5;
-    text-overflow: ellipsis;
+    font-weight: 700;
+    line-height: 1.4;
   }
 
-  .profile-description {
-    display: -webkit-box;
-    min-height: 36px;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    white-space: normal;
+  .role-pill .material-symbols-outlined {
+    font-size: 14px;
+    line-height: 1;
+    flex-shrink: 0;
+    position: relative;
+    top: 1px;
+  }
+
+  .role-alumni {
+    background: #e4f0e9;
+    color: #245c40;
+  }
+
+  .role-student {
+    background: #e8f0fc;
+    color: #274e85;
+  }
+
+  .role-mentor {
+    background: #f0eafa;
+    color: #65428c;
+  }
+
+  .role-sponsor {
+    background: #fff0d9;
+    color: #80520d;
+  }
+
+  .role-community {
+    background: #edf0ee;
+    color: #46564e;
+  }
+
+  .profile-details {
+    display: grid;
+    gap: 5px;
+    width: 100%;
+    margin: 12px 0 0;
+    padding: 10px 8px;
+    background: #f4f6f4;
+    border: 1px solid #e3e8e4;
+    border-radius: 8px;
+  }
+
+  .detail-box {
+    padding: 0;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  .sr-only-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .detail-box dd {
+    margin: 0;
+    color: #24332b;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.4;
   }
 </style>

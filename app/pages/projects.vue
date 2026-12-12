@@ -2,6 +2,11 @@
   import { useInfiniteScroll } from '@vueuse/core'
 
   import AppShell from '~/components/layout/AppShell.vue'
+  import ProjectEditor from '~/components/admin/ProjectEditor.vue'
+
+  const { isAdmin } = useAdminAccess()
+  const editingProject = ref(false)
+  const creationMode = ref<'create' | 'semester' | null>(null)
 
   interface Project {
     id: string
@@ -118,7 +123,7 @@
       return 'status-cancelled'
     }
 
-    return 'status-project'
+    return visibleStatus(status) === 'New Project' ? 'status-new' : 'status-continuing'
   }
 
   /* -------------------------------------------------------------------------- */
@@ -307,7 +312,50 @@
     }
   }
 
+  async function refreshEditedProject() {
+    const current = selectedProject.value
+    editingProject.value = false
+    if (current) await openProject(current)
+    await reloadProjects()
+  }
+
+  function startCreate(existing?: ProjectDetail) {
+    creationMode.value = existing ? 'semester' : 'create'
+    editingProject.value = false
+    selectedProjectError.value = ''
+    selectedProjectLoading.value = false
+    selectedProject.value = {
+      id: '',
+      projectId: existing?.projectId ?? '',
+      projectTitle: existing?.projectTitle ?? '',
+      organization: existing?.organization ?? null,
+      projectCategory: existing?.projectCategory ?? '',
+      semester: '',
+      term: '',
+      year: 0,
+      status: existing ? 'Continuing Project' : 'New Project',
+      description: '',
+      semesterGoals: [],
+      skills: [],
+      students: [],
+      mentors: [],
+    }
+  }
+
+  async function afterCreated(result: { id: string; semester: string }) {
+    closeProject()
+    await loadSemesters()
+    selectedSemester.value = result.semester
+    localSearch.value = ''
+    globalSearch.value = ''
+    await reloadProjects()
+    const created = projects.value.find((p) => p.id === result.id)
+    if (created) await openProject(created)
+  }
+
   function closeProject() {
+    creationMode.value = null
+    editingProject.value = false
     selectedProject.value = null
 
     selectedProjectError.value = ''
@@ -424,6 +472,9 @@
           <h1>Projects</h1>
 
           <p>Explore UTDesign EPICS projects across semesters.</p>
+          <button v-if="isAdmin" type="button" class="admin-edit-button" @click="startCreate()">
+            Create Project
+          </button>
         </header>
 
         <section class="filters">
@@ -541,10 +592,16 @@
           <header class="project-modal-header">
             <div class="project-modal-heading">
               <h2 id="project-modal-title">
-                {{ selectedProject.projectTitle }}
+                {{
+                  creationMode === 'create'
+                    ? 'Create Project'
+                    : creationMode === 'semester'
+                      ? 'Add Semester — ' + selectedProject.projectTitle
+                      : selectedProject.projectTitle
+                }}
               </h2>
 
-              <div class="project-modal-meta">
+              <div v-if="!creationMode" class="project-modal-meta">
                 <span>
                   {{ selectedProject.projectCategory }}
                 </span>
@@ -558,12 +615,43 @@
                 <template v-if="visibleStatus(selectedProject.status)">
                   <span aria-hidden="true"> · </span>
 
-                  <span>
+                  <span class="status-badge" :class="statusClass(selectedProject.status)">
                     {{ visibleStatus(selectedProject.status) }}
                   </span>
                 </template>
               </div>
             </div>
+
+            <button
+              v-if="
+                isAdmin &&
+                !selectedProjectLoading &&
+                !selectedProjectError &&
+                !editingProject &&
+                !creationMode
+              "
+              type="button"
+              class="admin-edit-button"
+              @click="editingProject = true"
+            >
+              Edit Project
+            </button>
+
+            <button
+              v-if="
+                isAdmin &&
+                !selectedProjectLoading &&
+                !selectedProjectError &&
+                !editingProject &&
+                !creationMode &&
+                selectedProject.projectId
+              "
+              type="button"
+              class="admin-edit-button"
+              @click="startCreate(selectedProject)"
+            >
+              Add Semester
+            </button>
 
             <button
               type="button"
@@ -581,6 +669,24 @@
             <div v-else-if="selectedProjectError" class="modal-state modal-error">
               {{ selectedProjectError }}
             </div>
+
+            <ProjectEditor
+              v-else-if="creationMode && isAdmin"
+              :key="creationMode"
+              :project="selectedProject"
+              :mode="creationMode"
+              :canonical-id="selectedProject.projectId || undefined"
+              @cancel="closeProject"
+              @created="afterCreated"
+            />
+
+            <ProjectEditor
+              v-else-if="editingProject && isAdmin"
+              :key="selectedProject.id"
+              :project="selectedProject"
+              @cancel="editingProject = false"
+              @saved="refreshEditedProject"
+            />
 
             <template v-else>
               <section v-if="selectedProject.organization" class="detail-section">
@@ -671,6 +777,15 @@
 </template>
 
 <style scoped>
+  .admin-edit-button {
+    background: #154734;
+    color: white;
+    border-radius: 7px;
+    padding: 8px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
   .projects-page {
     min-height: 100vh;
     background: #f3f2ef;
@@ -833,9 +948,14 @@
     color: #59645e;
   }
 
-  .status-project {
+  .status-new {
     background: #e8f2ec;
     color: #245c40;
+  }
+
+  .status-continuing {
+    background: #e8f0fc;
+    color: #274e85;
   }
 
   .status-cancelled {
@@ -1173,6 +1293,47 @@
 
     .project-modal-heading h2 {
       font-size: 20px;
+    }
+  }
+
+  /* Teleported modal must retain readable colors regardless of app theme. */
+  .project-modal {
+    color: #17211d;
+    color-scheme: light;
+  }
+  .project-modal-heading {
+    flex: 1;
+  }
+  .admin-edit-button {
+    flex: 0 0 auto;
+    background-color: #154734 !important;
+    color: #ffffff !important;
+    border: 1px solid #154734;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .admin-edit-button:hover {
+    background-color: #103b2b !important;
+  }
+  .admin-edit-button:focus-visible {
+    outline: 2px solid #28734d;
+    outline-offset: 2px;
+  }
+  @media (max-width: 520px) {
+    .project-modal-header {
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .project-modal-heading {
+      flex-basis: 100%;
+    }
+    .project-modal-header .admin-edit-button {
+      margin-right: auto;
+    }
+    .project-modal-header .project-modal-close {
+      margin-left: auto;
     }
   }
 </style>

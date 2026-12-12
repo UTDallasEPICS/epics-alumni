@@ -1,7 +1,16 @@
 <script setup lang="ts">
-  import { computed, onBeforeUnmount, onMounted } from 'vue'
+  import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 
   const route = useRoute()
+
+  const { isAdmin, refreshAdminAccess } = useAdminAccess()
+
+  watch(
+    () => route.fullPath,
+    () => {
+      void refreshAdminAccess()
+    }
+  )
 
   interface NotificationStatus {
     hasUnseen: boolean
@@ -115,6 +124,19 @@
           </span>
 
           <span class="nav-label">Me</span>
+        </NuxtLink>
+
+        <NuxtLink
+          v-if="isAdmin"
+          to="/admin"
+          class="nav-item"
+          :class="{ active: route.path.startsWith('/admin') }"
+          aria-label="Admin"
+        >
+          <span class="nav-icon-wrapper">
+            <span class="material-symbols-outlined"> admin_panel_settings </span>
+          </span>
+          <span class="nav-label">Admin</span>
         </NuxtLink>
       </div>
     </div>

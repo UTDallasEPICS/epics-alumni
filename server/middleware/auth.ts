@@ -1,8 +1,8 @@
 import { createError, defineEventHandler } from 'h3'
 import { auth } from '../utils/auth'
 
-// API paths that must stay reachable without a session. Better Auth's own
-// endpoints (sign-in, email OTP, get-session, etc.) live under /api/auth.
+import { DEMO_ACCOUNTS, demoAccountsEnabled } from '../utils/demo-auth'
+
 const PUBLIC_PREFIXES = [
   '/api/auth',
   '/api/health',
@@ -12,9 +12,6 @@ const PUBLIC_PREFIXES = [
   '/api/create-account',
 ]
 
-// Make the resolved session available to every downstream handler so routes
-// can read event.context.user / event.context.session instead of calling
-// auth.api.getSession() themselves.
 declare module 'h3' {
   interface H3EventContext {
     user?: typeof auth.$Infer.Session.user
@@ -23,8 +20,6 @@ declare module 'h3' {
 }
 
 export default defineEventHandler(async (event) => {
-  // Only guard server API routes. Page navigation and assets are handled by
-  // the client route middleware (app/middleware/auth.global.ts).
   if (!event.path.startsWith('/api/')) {
     return
   }
@@ -43,6 +38,15 @@ export default defineEventHandler(async (event) => {
     throw createError({
       statusCode: 401,
       statusMessage: 'Unauthorized',
+    })
+  }
+
+  const isDemoAccount = DEMO_ACCOUNTS.some((account) => account.id === session.user.id)
+
+  if (isDemoAccount && !demoAccountsEnabled()) {
+    throw createError({
+      statusCode: 403,
+      statusMessage: 'Demo authentication is disabled.',
     })
   }
 

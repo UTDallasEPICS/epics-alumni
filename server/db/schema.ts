@@ -13,6 +13,12 @@ export const user = sqliteTable('user', {
 
   name: text('name').notNull(),
 
+  role: text('role', {
+    enum: ['user', 'admin'],
+  })
+    .notNull()
+    .default('user'),
+
   email: text('email').notNull().unique(),
 
   emailVerified: integer('emailVerified', {

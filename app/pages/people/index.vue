@@ -212,7 +212,7 @@
               <p>Try a different search or profile type.</p>
             </div>
 
-            <div v-else-if="profileType === 'all'" class="profile-groups">
+            <div v-else class="profile-groups">
               <section v-for="group in groupedPeople" :key="group.type" class="profile-group">
                 <div class="group-heading">
                   <h2>{{ group.title }}</h2>
@@ -221,8 +221,6 @@
                 <PeopleGrid :people="group.people" @open="openProfile" />
               </section>
             </div>
-
-            <PeopleGrid v-else :people="data.data" @open="openProfile" />
 
             <nav
               v-if="data.pagination.totalPages > 1"

@@ -1,9 +1,5 @@
 <script setup lang="ts">
-  import {
-    profileUpdateSchema,
-    type ProfileResponse,
-    type ProfileUpdate,
-  } from '../../../shared/profile'
+  import { profileUpdateSchema, type ProfileResponse, type ProfileUpdate } from '#shared/profile'
 
   const props = defineProps<{
     profile: ProfileResponse
