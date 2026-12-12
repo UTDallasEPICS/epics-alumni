@@ -1,3 +1,4 @@
+
 # Nuxt dev/build outputs
 .output
 .data
@@ -34,3 +35,6 @@ public/images/users/
 *.db-wal
 *.db-shm
 *.db-journal
+
+# Official EPICS import files (private student and project data)
+/import-data/

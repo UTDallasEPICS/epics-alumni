@@ -435,6 +435,12 @@ export const projectSemester = sqliteTable(
 
     year: integer('year').notNull(),
 
+    sourceProjectId: text('sourceProjectId'),
+
+    sourceProjectName: text('sourceProjectName'),
+
+    sourceUrl: text('sourceUrl'),
+
     status: text('status').notNull(),
 
     description: text('description').notNull(),
