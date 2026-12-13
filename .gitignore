@@ -38,3 +38,10 @@ public/images/users/
 
 # Official EPICS import files (private student and project data)
 /import-data/
+
+# Local database backups
+*.db
+*.db.backup
+*.db.bak
+*.sqlite
+*.sqlite3
