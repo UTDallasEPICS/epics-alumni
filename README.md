@@ -1,218 +1,674 @@
-# EPICS Alumni Tracker (Better Auth + Drizzle + SQLite)
+# EPICS Alumni Tracker
 
-An EPICS alumni application with email OTP sign-in, persistent profiles, onboarding, and an authenticated directory based on explicit publication consent.
+The EPICS Alumni Tracker is a web application developed for the University of Texas at Dallas EPICS program. It connects current students, alumni, mentors, sponsors, and other members of the EPICS community.
+
+The application provides a centralized platform for maintaining professional profiles, exploring EPICS projects, sharing community updates, and managing historical and current semester data.
 
 ## Features
 
-- **Nuxt 4**: The latest and greatest from the Nuxt team. 
-- **Better Auth**: Comprehensive authentication with **Email OTP** support.
-- **Drizzle**: Type-safe ORM for interacting with the database.
-- **SQLite**: Lightweight, zero-configuration database, ideal for development and small-to-medium projects.
-- **Nuxt UI v4**: Beautiful, accessible, and customizable UI components built with Tailwind CSS.
-- **Nodemailer**: Pre-configured for sending verification emails via Gmail.
-- **Vitest**: Profile, privacy, migration, component, and HTTP integration tests. See [Testing](#testing).
+### Authentication and Account Creation
 
-## Stack
+- Email-based one-time password (OTP) authentication.
+- Separate account creation workflows for EPICS students and non-students.
+- EPICS student roster matching and historical project association.
+- Persistent user sessions.
+- Account email recovery assistance.
 
-- **Framework**: [Nuxt](https://nuxt.com/)
-- **Auth**: [Better Auth](https://www.better-auth.com/)
-- **ORM**: [Drizzle](https://orm.drizzle.team/)
-- **Database**: [SQLite](https://sqlite.org/)
-- **UI Framework**: [Nuxt UI](https://ui.nuxt.com/)
-- **Email**: [Nodemailer](https://nodemailer.com/)
+### Community Feed
+
+- Create and view community posts.
+- Share text and images.
+- Delete personal posts.
+- View updates from the EPICS community.
+
+### People Directory
+
+- Search and browse EPICS community members.
+- Filter profiles by:
+  - Alumni
+  - Current Students
+  - Mentors
+  - Sponsors
+  - Other Community Members
+- View professional information and project history.
+- Color-coded profile categories.
+
+### User Profiles
+
+- Student and non-student profile layouts.
+- Professional experience and educational information.
+- Contact information and professional links.
+- Profile picture uploading, cropping, and editing.
+- Historical EPICS project information.
+
+### Projects
+
+- Browse EPICS projects by semester.
+- Search and filter projects.
+- View project descriptions, goals, skills, students, and mentors.
+- Distinguish new, continuing, and cancelled projects.
+
+### Notifications
+
+- View application notifications.
+- Track read and unread notifications.
+- Manage available notification preferences.
+
+### Administrator Dashboard
+
+- Import semester project and student data.
+- Preview and validate data before importing.
+- Download the standardized project extraction instructions.
+- Download fictional example import files.
+- Promote and revoke administrator permissions.
+- Create new projects.
+- Add semesters to existing projects.
+- Edit project information and participant assignments.
+
+## Technology Stack
+
+| Technology      | Purpose                                |
+| --------------- | -------------------------------------- |
+| Nuxt 4          | Full-stack application framework       |
+| Vue 3           | Frontend user interface                |
+| TypeScript      | Type-safe application development      |
+| Nuxt UI         | UI components and styling              |
+| Better Auth     | Authentication and session management  |
+| Drizzle ORM     | Database queries and schema management |
+| SQLite          | Application database                   |
+| Nodemailer      | Email verification delivery            |
+| Zod             | Data validation                        |
+| csv-parse       | CSV file processing                    |
+| read-excel-file | XLSX file processing                   |
+| Vitest          | Automated testing                      |
+| pnpm            | Package management                     |
 
 ## Getting Started
 
-See the [Documentation](#documentation) section for topic guides. Otherwise, follow the setup steps below.
+### 1. Prerequisites
 
-### 1. Clone the repository
+Install the following:
 
-```bash
-git clone <your-repo-url>
-cd epics-alumni
-```
+- Git
+- Node.js
+- pnpm
+- Visual Studio Code or another code editor
 
-### 2. Install dependencies
+Node.js 24 and pnpm have been used during development.
 
-This project uses `pnpm` for dependency management. Use `pnpm` to keep dependency versions consistent with the repository lockfile. Also, remember to use git-bash for these commands.
-
-First, make sure Node.js is installed and check whether `pnpm` is available:
+Check your installed versions:
 
 ```bash
 node -v
 pnpm --version
+git --version
 ```
 
-If `pnpm` is not installed, enable it with `Corepack`:
+If pnpm is not installed and Corepack is available:
 
 ```bash
 corepack enable
 corepack prepare pnpm@latest --activate
 ```
 
-On macOS, if corepack enable gives a permission error, run the follwing and enter you mac's password:
+On macOS, if Corepack reports a permission error:
 
 ```bash
 sudo corepack enable
 corepack prepare pnpm@latest --activate
 ```
 
-After `pnpm` is available, install the project dependencies:
+Use pnpm instead of npm to maintain consistency with the repository lockfile.
+
+Windows users are recommended to use Git Bash for the commands in this documentation.
+
+### 2. Clone the Repository
+
+```bash
+git clone https://github.com/UTDallasEPICS/epics-alumni.git
+cd epics-alumni
+```
+
+To work on the development branch:
+
+```bash
+git switch dev
+git pull origin dev
+```
+
+### 3. Install Dependencies
+
+```bash
+pnpm install --frozen-lockfile
+```
+
+If dependencies are intentionally added or updated during development, use:
 
 ```bash
 pnpm install
 ```
 
-### 3. Setup Environment Variables
+Commit the updated package.json and pnpm-lock.yaml together.
 
-Copy the example environment file and fill in your details.
+### 4. Configure Environment Variables
+
+Create a local environment file:
 
 ```bash
 cp .env.example .env
 ```
 
-Open `.env` and configure the following:
+Open `.env` and configure the following variables:
 
-- `DATABASE_URL`: The SQLite connection string (default: `file:./dev.db`).
-- `BETTER_AUTH_SECRET`: A secure random string for encryption. You can generate one using `openssl rand -hex 32`.
-- `BETTER_AUTH_URL`: The base URL of your application (default: `http://localhost:3000`).
-- `EMAIL_USER`: Your Gmail address (for OTP delivery).
-- `EMAIL_PASS`: Your Gmail App Password. [How to generate an App Password](https://support.google.com/accounts/answer/185833).
-- `EMAIL_HOST` and `EMAIL_FROM`: SMTP hostname and the permitted sender address. SMTP uses port 587 with STARTTLS when advertised; transport timeouts are bounded.
-- `UPLOAD_STORAGE_PATH`: Private persistent avatar storage, normally `.data/uploads`, outside `public`. Keep this directory and the SQLite file on persistent writable storage in deployment. Do not serve the upload directory through a web server or CDN.
+| Variable             | Description                             |
+| -------------------- | --------------------------------------- |
+| DATABASE_URL         | SQLite database location                |
+| BETTER_AUTH_SECRET   | Secure authentication secret            |
+| BETTER_AUTH_URL      | Application base URL                    |
+| EMAIL_USER           | SMTP account username                   |
+| EMAIL_PASS           | SMTP account password or app password   |
+| EMAIL_FROM           | Authorized sender email address         |
+| EMAIL_HOST           | SMTP server hostname                    |
+| UPLOAD_STORAGE_PATH  | Private image storage directory         |
+| ENABLE_DEMO_ACCOUNTS | Enables local development demo accounts |
 
-Keep `.env`, databases, and uploaded files out of Git. Existing installations configured with `public/images` remain supported through the authenticated avatar endpoint; direct `/images/users/**` and optimizer access are blocked, and legacy uploads are excluded from build output. If a reverse proxy separately serves the source `public` directory, block that path there too or move the upload tree to private storage and update the variable. The application does not move or delete existing uploads.
+Example development configuration:
 
-### 4. Database Setup
+```dotenv
+DATABASE_URL=file:./dev.db
+BETTER_AUTH_SECRET=replace-with-a-secure-random-secret
+BETTER_AUTH_URL=http://localhost:3000
 
-Initialize your SQLite database and run migrations. You will need to run this command anytime you need to change or create a database.
+EMAIL_USER=your-email@gmail.com
+EMAIL_PASS=your-app-password
+EMAIL_FROM=your-email@gmail.com
+EMAIL_HOST=smtp.gmail.com
 
-```bash
-pnpm db:migrate
+UPLOAD_STORAGE_PATH=.data/uploads
+
+ENABLE_DEMO_ACCOUNTS=false
 ```
 
-Migration `0002_profile_publication.sql` adds `profile.directoryPublished`, non-null and false by default. Apply it before starting this version. It preserves existing profiles and keeps them private. Historical migrations are unchanged. Back up the actual SQLite file before a deployment migration; the automated migration tests use temporary files only.
-
-During development, if there are any database changes since the last migration, you will need to generate a new migration.
+Generate a secure authentication secret using:
 
 ```bash
-pnpm db:generate
+openssl rand -hex 32
 ```
 
-### 5. Start the development server
+For Gmail SMTP configuration, an application password may be required:
+
+https://support.google.com/accounts/answer/185833
+
+Never commit the actual `.env` file or real authentication credentials.
+
+### 5. Initialize the Database
+
+Apply all committed database migrations:
+
+```bash
+pnpm run db:migrate
+```
+
+This creates the required tables on a new database or applies pending migrations to an existing database.
+
+Important recent migrations include:
+
+- `0017_cloudy_tombstone.sql`: Adds external project source identifiers, source names, and source URLs to project semester records.
+- `0018_flowery_shen.sql`: Adds administrator roles to user accounts.
+
+Existing databases should be backed up before migrations are applied.
+
+Do not delete an existing database simply to apply new migrations.
+
+### 6. Seed Development Data (Optional)
+
+For local development, fictional sample data can be generated using:
+
+```bash
+pnpm run db:seed
+```
+
+The development seed requires the configured database to be named `dev.db`.
+
+Seed data is intended for development and demonstration only. Use a disposable development database rather than a database containing official EPICS records.
+
+Seeding is not required to start the application.
+
+### 7. Enable Demo Accounts (Optional)
+
+Demo accounts allow developers to demonstrate different user experiences without sending real verification emails.
+
+In `.env`, set:
+
+```dotenv
+ENABLE_DEMO_ACCOUNTS=true
+```
+
+Make sure the database is a local development database named `dev.db`, then run:
+
+```bash
+NODE_ENV=development pnpm run db:seed:demo
+```
+
+The following fictional accounts are available:
+
+| Account       | Email               | Verification Code |
+| ------------- | ------------------- | ----------------- |
+| Student       | student@example.com | 000000            |
+| Sponsor       | sponsor@example.com | 000000            |
+| Administrator | admin@example.com   | 111111            |
+
+These accounts are intended exclusively for local development.
+
+Demo authentication requires both:
+
+- `NODE_ENV=development`
+- `ENABLE_DEMO_ACCOUNTS=true`
+
+Never enable demo accounts on a production deployment or a database containing real EPICS data.
+
+### 8. Start the Development Server
 
 ```bash
 pnpm dev
 ```
 
-Your application will be available at `http://localhost:3000`.
+Open:
 
-### 6. Sign in and demonstrate the MVP
+http://localhost:3000
 
-1. Open `http://localhost:3000`. Unauthenticated visitors go to `/auth`.
-2. Enter an email inbox you control and request a code. New accounts are created automatically after a valid OTP; no account seed is required.
-3. Enter the emailed six-digit code. On the profile page, complete name, major, and graduation year, then save. Completion comes from saved database values.
-4. Edit company, job title, biography, professional HTTPS links, or upload a JPEG/PNG/WebP image (maximum 5 MiB). Refresh to verify persistence.
-5. Check **Make my completed profile visible to signed-in EPICS members** and save. Completing onboarding alone never publishes a profile.
-6. Open `/people`; search by name, combine filters, change page size, and open a profile. Only complete, consenting profiles appear; email addresses are excluded.
-7. Uncheck publication and save. The profile and its avatar become unavailable to other members, including through direct URLs. Clearing a required field also revokes visibility; completing it again requires a new opt-in.
-8. Use **Logout** on the profile page. Refresh `/people` to confirm the login redirect. A returning completed user skips onboarding.
-
-SMTP acceptance is not proof of inbox delivery. Confirm the live-provider flow manually with an inbox you control, including retry after a provider failure. Delivery failures return a generic retryable error and keep the login form on the email step. Never obtain login codes from a production database.
-
-### Optional isolated demonstration data
-
-This opt-in seed creates fictional profiles only in a database named `epics-demo.sqlite`, requires development mode, and never runs during startup or deployment. Twelve samples are published, one is private, and one is incomplete. Re-running preserves edits and withdrawn consent. Sample addresses use `example.invalid` and cannot receive login email; sign in with your own inbox to browse them.
+For local-only development and demonstration, the server can also be started with:
 
 ```bash
-mkdir -p .data
-DATABASE_URL=file:./.data/epics-demo.sqlite pnpm db:migrate
-NODE_ENV=development EPICS_SEED_DEMO=1 DATABASE_URL=file:./.data/epics-demo.sqlite pnpm db:seed
-DATABASE_URL=file:./.data/epics-demo.sqlite pnpm dev
+pnpm dev --host 127.0.0.1
 ```
 
-Choose 10 results per page to demonstrate pagination, or search `Demo Alumnus` and filter company `Demo Robotics`.
+## Account Creation and Login
+
+New users should select Create Account and complete the appropriate registration workflow.
+
+EPICS students can associate their accounts with existing roster records and project history. Non-students can create profiles without requiring student roster matching or graduation information.
+
+Returning users sign in using their registered email address and a verification code.
+
+Real accounts require functioning email delivery. Demo account verification codes are only available when local demo authentication is enabled.
+
+## Administrator Setup
+
+Administrator permissions are stored in the user database table.
+
+An existing account must have a verified email before it can be promoted to administrator.
+
+To initialize the first administrator, run:
+
+```bash
+pnpm exec tsx server/db/manage-role.ts admin@example.com admin
+```
+
+Replace the example email with the intended administrator's registered email.
+
+To change an account back to a regular user:
+
+```bash
+pnpm exec tsx server/db/manage-role.ts admin@example.com user
+```
+
+The command operates directly on the configured database and should only be used by authorized maintainers.
+
+After signing in as an administrator, the Admin navigation item becomes available.
+
+The administrator dashboard also supports managing administrator permissions through the application.
+
+Regular users cannot access protected administrator operations.
+
+See [Administrator Guide](docs/admin-guide.md) for additional instructions.
+
+## Semester Data Import
+
+The semester import system is designed to reduce the manual work required to maintain EPICS student, mentor, and project records.
+
+### Required Source Reports
+
+The import workflow uses two reports:
+
+1. EPICS Project Profile Export.
+2. EPICS Students Report.
+
+The original project profile PDF must be converted into the standardized project spreadsheet format before importing.
+
+The student report is processed directly by the application.
+
+### Project Report Extraction
+
+The standardized extraction instructions are available in:
+
+- `docs/import/SKILL.md`
+- `public/downloads/SKILL.md`
+- The administrator dashboard
+
+Using an institution-approved AI environment, provide the extraction instructions and the original Project Profile Export PDF.
+
+Use the following prompt:
+
+```text
+Read the attached SKILL.md and follow its instructions to
+process the attached EPICS Project Profile Export PDF.
+
+Generate the standardized projects.xlsx, projects.csv,
+and extraction-review.md files using the exact required
+columns and formatting rules.
+
+Verify all extracted information against the original PDF.
+Do not invent missing information or omit any project records.
+```
+
+Review the generated files against the original report before uploading.
+
+Do not upload official student reports to an external AI service. The student report is processed directly by the application's import engine.
+
+Only use approved AI services for information that EPICS has authorized for such processing.
+
+### Import Workflow
+
+1. Sign in as an administrator.
+2. Open the Admin dashboard.
+3. Select the Semester Import section.
+4. Download the extraction instructions if needed.
+5. Prepare the standardized project spreadsheet.
+6. Select the project spreadsheet and original student report.
+7. Preview the import.
+8. Review validation errors, warnings, and matching results.
+9. Confirm the import when the results are correct.
+10. Verify the imported projects and participant associations.
+
+The import system supports CSV and XLSX files.
+
+Imports are validated before database changes are performed. The execution process uses a database transaction and attempts to prevent duplicate records when the same semester is imported again.
+
+Existing claimed user accounts are preserved.
+
+### Example Import Files
+
+Fictional demonstration files are available in:
+
+```text
+public/downloads/examples/
+```
+
+They include:
+
+- Sample project profile PDF
+- Sample student report
+- Standardized project CSV and XLSX files
+- Sample extraction review
+
+These examples can be used to learn and demonstrate the import workflow without using confidential EPICS records.
+
+The sample project PDF is an illustrative report, not an official EduSourced export.
+
+## Project Management
+
+Administrators can manage projects directly from the Projects page.
+
+Supported operations include:
+
+- Creating a project.
+- Adding a new semester to an existing project.
+- Editing project titles and organizations.
+- Editing categories, descriptions, goals, and skills.
+- Updating semester status.
+- Adding or removing student assignments.
+- Adding or removing mentor assignments.
+
+Semester-specific information is stored separately from the canonical project record.
+
+Manual changes should be reviewed before re-importing official semester data because subsequent imports may conflict with or update manually edited information.
+
+## Database Management
+
+The application uses SQLite and Drizzle ORM.
+
+The main schema is located at:
+
+```text
+server/db/schema.ts
+```
+
+Generated migrations are stored in:
+
+```text
+drizzle/
+```
+
+### Changing the Database Schema
+
+When modifying the schema:
+
+1. Update `server/db/schema.ts`.
+2. Generate a new migration.
+3. Review the generated SQL.
+4. Apply the migration to a development database.
+5. Test the affected functionality.
+6. Commit the schema and migration files together.
+
+Commands:
+
+```bash
+pnpm run db:generate
+pnpm run db:migrate
+```
+
+Do not generate a new migration merely because you cloned the repository or pulled existing migrations.
+
+### Inspecting the Database
+
+```bash
+pnpm run db:studio
+```
+
+Drizzle Studio allows authorized developers to inspect and manage local database records.
+
+Do not expose database administration tools publicly.
+
+### Database Structure
+
+The database includes records for:
+
+- Users and authentication.
+- User profiles.
+- EPICS student roster information.
+- Student project memberships.
+- Projects and project semesters.
+- Mentors and mentor assignments.
+- Community posts and notifications.
+- Account verification and notification subscriptions.
+
+Refer to the current schema and migration files for exact table definitions.
 
 ## Project Structure
 
-- `app/`: Frontend code (pages, components, assets, composables).
-- `server/`: Backend code (API routes, authentication logic, database utilities).
-- `server/db/`: Database schema and seed scripts.
-- `drizzle/`: Generated migrations.
-- `public/`: Static assets.
-- `tests/`: Automated tests (Vitest).
-- `docs/`: Topic guides (see [Documentation](#documentation)).
+```text
+epics-alumni/
+├── app/
+│   ├── assets/
+│   ├── components/
+│   │   ├── admin/
+│   │   ├── people/
+│   │   └── profile/
+│   ├── composables/
+│   ├── middleware/
+│   └── pages/
+├── server/
+│   ├── api/
+│   │   ├── admin/
+│   │   ├── create-account/
+│   │   ├── people/
+│   │   ├── profile/
+│   │   └── projects/
+│   ├── db/
+│   │   ├── import/
+│   │   └── seed/
+│   ├── middleware/
+│   └── utils/
+├── shared/
+├── drizzle/
+├── public/
+│   └── downloads/
+├── scripts/
+├── tests/
+├── docs/
+├── .env.example
+├── nuxt.config.ts
+├── package.json
+├── pnpm-lock.yaml
+├── README.md
+└── HANDOFF.md
+```
 
-## Documentation
+## Development Commands
 
-Topic guides live in the [`docs/`](docs/) directory:
-
-- [`docs/testing.md`](docs/testing.md) — Vitest testing guide (from-zero, for beginners).
-- [`docs/better_auth.md`](docs/better_auth.md) — Better Auth setup and usage.
-- [`docs/file_upload_and_serve.md`](docs/file_upload_and_serve.md) — Uploading and serving files.
-- [`docs/mcp.md`](docs/mcp.md) — Recommended MCP servers for AI coding assistants.
+| Command               | Purpose                            |
+| --------------------- | ---------------------------------- |
+| pnpm install          | Install dependencies               |
+| pnpm dev              | Start development server           |
+| pnpm typecheck        | Check TypeScript types             |
+| pnpm test             | Run automated tests                |
+| pnpm test:watch       | Run tests in watch mode            |
+| pnpm lint             | Check code style and lint errors   |
+| pnpm build            | Create production build            |
+| pnpm preview          | Preview the production build       |
+| pnpm run db:generate  | Generate database migrations       |
+| pnpm run db:migrate   | Apply database migrations          |
+| pnpm run db:studio    | Open Drizzle Studio                |
+| pnpm run db:seed      | Generate development sample data   |
+| pnpm run db:seed:demo | Generate local demo login accounts |
 
 ## Testing
+
+Run the following checks before submitting major changes:
 
 ```bash
 pnpm typecheck
 pnpm test
 pnpm lint
 pnpm build
-pnpm exec tsx scripts/verify-mvp.ts
-# Optional: also verify the development server and Vite asset protection
-pnpm exec tsx scripts/verify-mvp.ts --dev
 ```
 
-The Vitest suites cover real SQLite profile and directory handlers, avatar filesystem safety, migration upgrades, seed guards, and mounted Nuxt components. `mvp-http.test.ts` uses real loopback HTTP and the installed Better Auth OTP/session implementation; only outbound email is mocked. It verifies failed delivery, retry, concurrency, expiry, replay, logout, onboarding, publication, and private-data restrictions. No test uses the application database or real email credentials. The suite needs permission to bind a local port. Font downloads are disabled for component tests.
+The repository includes automated tests for authentication, profiles, onboarding, directory access, avatar storage, migrations, and application components.
 
-`verify-mvp.ts` starts the built production server with its own temporary migrated SQLite file and private uploads. It checks real HTTP and server-rendered pages, redirects, profile persistence, directory filters/details, publication withdrawal, avatar authorization, static/optimizer blocking, and logout, then cleans up. It inserts known OTP records only in that disposable database; it does not verify SMTP, inbox delivery, or interactive browser layout. Run it after building the current code.
+Additional import verification scripts are located in:
 
-For the focused authentication regression:
+```text
+server/db/import/
+```
+
+The semester import engine has also been tested using official source report formats and fictional demonstration files.
+
+### Current Testing Status
+
+At the December 2026 development checkpoint:
+
+- The production build completed successfully on Windows.
+- The semester import engine passed its dedicated verification checks.
+- Administrator management and project editing were manually tested.
+- Repeated semester imports were tested for duplicate prevention.
+- The existing automated test suite reported 244 passing tests and 64 failing tests, with two unhandled errors.
+
+Some existing tests reference previous application workflows and data models. However, potential regressions involving profile updates, authentication, and directory privacy still require investigation.
+
+The application should not be considered fully production-ready until the remaining testing and security checks are completed.
+
+## Production Build
+
+Create a production build:
 
 ```bash
-pnpm exec vitest run tests/nuxt/mvp-http.test.ts
+pnpm build
 ```
 
-Before release, also run the demonstration flow in desktop and mobile browsers and verify actual inbox delivery. The automated HTTP and component tests do not replace those checks. General testing guidance remains in [docs/testing.md](docs/testing.md).
+Preview the generated server:
 
-## GitHub Actions Configuration
+```bash
+node .output/server/index.mjs
+```
 
-**Important**: You must update the GitHub Actions workflow to point to your own repository and AWS configuration.
+Production deployments require correctly configured runtime environment variables and persistent database and upload storage.
 
-### Update GitHub Actions
+Production builds should be generated on the target deployment platform because native dependencies may be operating-system and architecture-specific.
 
-Add the following Secrets and Variables to your repository:
+A Nitro module resolution workaround is included in `nuxt.config.ts` to address the shared profile module bundling issue encountered during development.
 
-1. **ACTIONS_ROLE_ARN (Secret)**:
+Do not remove this workaround without verifying production builds.
 
-   ```yaml
-   arn:aws:iam::YOUR-AWS-ACCOUNT-ID:role/YOUR-ROLE-NAME
-   ```
+## Security and Data Handling
 
-2. **REPOSITORY (Variable)**:
+- Never commit `.env` files containing credentials.
+- Never commit official student reports or confidential project data.
+- Never commit local databases or database backups.
+- Keep uploaded user files outside publicly accessible directories.
+- Restrict database and administrator tools to authorized personnel.
+- Disable demo authentication in production.
+- Use secure authentication secrets and HTTPS in production.
+- Back up the database before production migrations.
+- Review imported data before confirming imports.
+- Use only institution-approved services for processing EPICS information.
 
-   ```yaml
-   your-repository-name
-   ```
+The `import-data/` directory is intended for local import files and is excluded from Git.
 
-Optionally, you may update the AWS region.
+Directory publication, profile visibility, and authorization behavior require final security verification before deployment.
 
-3. **AWS Region** (the `aws-region` in `.github/workflows/deploy.yml`):
-   ```yaml
-   aws-region: your-aws-region
-   ```
+## Git Workflow
 
-### Required AWS Setup
+The repository uses separate branches for development and stable releases.
 
-Before the GitHub Actions will work, you need:
+- `main`: Stable release branch.
+- `dev`: Integration and development branch.
+- `feature/*`: Feature development branches.
+- `fix/*`: Bug fixes and testing improvements.
 
-1. **AWS ECR Repository**: Create a repository in Amazon ECR
-2. **IAM Role**: Create a role with GitHub Actions OIDC provider and ECR permissions
-3. **GitHub Secrets**: Ensure your repository has the necessary AWS permissions
+Create changes on an appropriate feature or fix branch.
+
+Submit pull requests into `dev` for review and integration. Merge `dev` into `main` only after completing release verification.
+
+Do not commit credentials, local databases, generated build files, or confidential source reports.
+
+## Additional Documentation
+
+- [Technical Handoff](HANDOFF.md)
+- [Administrator Guide](docs/admin-guide.md)
+- [Project Extraction Instructions](docs/import/SKILL.md)
+- [Testing Guide](docs/testing.md)
+- [Better Auth Guide](docs/better_auth.md)
+- [File Upload and Storage Guide](docs/file_upload_and_serve.md)
+- [Nuxt and Drizzle Research](docs/nuxt-drizzle-research.md)
+- [MCP Guide](docs/mcp.md)
+
+Some earlier topic guides describe historical implementation decisions and may require updates to reflect the current application.
+
+## Deployment and GitHub Actions
+
+The existing deployment workflow uses AWS-related configuration.
+
+Authorized deployment maintainers should review:
+
+- AWS ECR repository configuration.
+- IAM role and GitHub Actions OIDC permissions.
+- `ACTIONS_ROLE_ARN` repository secret.
+- `REPOSITORY` repository variable.
+- AWS region.
+- Persistent database and upload storage.
+- Production environment variables.
+
+Deployment configuration must be verified with the EPICS project stakeholders before releasing the application.
 
 ## License
 
 MIT
 
-Rudra is working on the backend. 
+## Project
+
+University of Texas at Dallas
+
+Engineering Projects in Community Service (EPICS)
+
+Alumni Tracker

@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto'
 import { betterAuth } from 'better-auth'
 import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
@@ -7,6 +8,8 @@ import { emailOTP } from 'better-auth/plugins/email-otp'
 import nodemailer from 'nodemailer'
 import { and, eq, sql } from 'drizzle-orm'
 import { verification } from '../db/schema'
+
+import { DEMO_ACCOUNTS, demoAccountsEnabled, getDemoLoginCode } from './demo-auth'
 
 const transporter = nodemailer.createTransport({
   host: env.EMAIL_HOST,
@@ -21,13 +24,16 @@ const transporter = nodemailer.createTransport({
   },
 })
 
-// Keep one reference when Better Auth copies/merges endpoint contexts.
+// Keep one reference when Better Auth copies or merges endpoint contexts.
 class OtpDelivery {
   failed = false
   verificationId?: string
   verificationIdentifier?: string
 }
-type DeliveryContext = { epicsOtpDelivery?: OtpDelivery }
+
+type DeliveryContext = {
+  epicsOtpDelivery?: OtpDelivery
+}
 
 export const auth = betterAuth({
   databaseHooks: {
@@ -35,28 +41,64 @@ export const auth = betterAuth({
       create: {
         before: async (record, ctx) => {
           const delivery = (ctx?.context as DeliveryContext | undefined)?.epicsOtpDelivery
+
           if (delivery) {
             delivery.verificationId = crypto.randomUUID()
             delivery.verificationIdentifier = record.identifier
-            return { data: { ...record, id: delivery.verificationId } }
+
+            return {
+              data: {
+                ...record,
+                id: delivery.verificationId,
+              },
+            }
+          }
+        },
+      },
+    },
+
+    session: {
+      create: {
+        before: async (record) => {
+          const isDemo = DEMO_ACCOUNTS.some((account) => account.id === record.userId)
+
+          if (isDemo && !demoAccountsEnabled()) {
+            return false
           }
         },
       },
     },
   },
+
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
-      if (ctx.path !== '/email-otp/send-verification-otp' || ctx.body?.type !== 'sign-in') return
-      // A fresh object in Better Auth's per-endpoint context, never shared
-      // between requests. Also works with direct auth.api calls.
+      const email = String(ctx.body?.email ?? '')
+        .trim()
+        .toLowerCase()
+
+      const isDemoEmail = DEMO_ACCOUNTS.some((account) => account.email === email)
+
+      if (isDemoEmail && !demoAccountsEnabled()) {
+        throw new APIError('FORBIDDEN', {
+          message: 'Demo authentication is disabled.',
+        })
+      }
+
+      if (ctx.path !== '/email-otp/send-verification-otp' || ctx.body?.type !== 'sign-in') {
+        return
+      }
+
       const context = ctx.context as DeliveryContext
+
       context.epicsOtpDelivery = new OtpDelivery()
     }),
+
     after: createAuthMiddleware(async (ctx) => {
-      // Sign-in permits new accounts and sends mail for both new and existing
-      // addresses. Keep the other OTP endpoints' enumeration-safe semantics.
-      if (ctx.path === '/email-otp/send-verification-otp' && ctx.body?.type === 'sign-in' &&
-          (ctx.context as DeliveryContext).epicsOtpDelivery?.failed) {
+      if (
+        ctx.path === '/email-otp/send-verification-otp' &&
+        ctx.body?.type === 'sign-in' &&
+        (ctx.context as DeliveryContext).epicsOtpDelivery?.failed
+      ) {
         throw new APIError('SERVICE_UNAVAILABLE', {
           code: 'OTP_DELIVERY_UNAVAILABLE',
           message: 'Unable to send sign-in email. Please try again.',
@@ -64,44 +106,66 @@ export const auth = betterAuth({
       }
     }),
   },
+
   database: drizzleAdapter(db, {
     provider: 'sqlite',
   }),
+
   plugins: [
     emailOTP({
       disableSignUp: false,
-      async sendVerificationOTP({ email, otp }, ctx) {
+
+      generateOTP({ email, type }) {
+        return getDemoLoginCode(email, type) ?? String(randomInt(0, 1000000)).padStart(6, '0')
+      },
+
+      async sendVerificationOTP({ email, otp, type }, ctx) {
         const delivery = (ctx?.context as DeliveryContext | undefined)?.epicsOtpDelivery
+
         try {
-          const result = await transporter.sendMail({
-            from: env.EMAIL_FROM,
-            to: email,
-            subject: 'Your EPICS Alumni Tracker sign-in code',
-            html: `Your OTP is: ${otp}`,
-          })
-          if (!result.accepted.length) throw new Error('Recipient not accepted')
+          const demoCode = getDemoLoginCode(email, type)
+
+          const isDemo = demoCode !== undefined && demoCode === otp
+
+          // Only local demo accounts skip email delivery.
+          if (!isDemo) {
+            const result = await transporter.sendMail({
+              from: env.EMAIL_FROM,
+              to: email,
+              subject: 'Your EPICS Alumni Tracker sign-in code',
+              html: `Your OTP is: ${otp}`,
+            })
+
+            if (!result.accepted.length) {
+              throw new Error('Recipient not accepted')
+            }
+          }
+
+          // Remove older verification records after successful delivery.
+          // This also allows demo OTP resends to work consistently.
           if (delivery?.verificationId && delivery.verificationIdentifier) {
-            // Better Auth's default rotate strategy can leave multiple rows.
-            // SQLite timestamps have second precision, so ordering by createdAt
-            // alone may select an older code on an immediate resend. Retire
-            // only older rows after SMTP acceptance; never delete a newer
-            // concurrent request's code. This is one atomic SQLite statement.
-            db.delete(verification).where(and(
-              eq(verification.identifier, delivery.verificationIdentifier),
-              sql`rowid < (SELECT rowid FROM ${verification} WHERE ${verification.id} = ${delivery.verificationId})`,
-            )).run()
+            db.delete(verification)
+              .where(
+                and(
+                  eq(verification.identifier, delivery.verificationIdentifier),
+                  sql`rowid < (
+                    SELECT rowid FROM ${verification}
+                    WHERE ${verification.id} = ${delivery.verificationId}
+                  )`
+                )
+              )
+              .run()
           }
         } catch {
-          // 1.6.23 swallows rejected delivery promises. Report the failure
-          // through the supported after hook instead. Do not use background
-          // delivery: the endpoint must await SMTP before it can report status.
           if (delivery) {
             delivery.failed = true
-            // Remove only this request's undelivered code. Deleting by email
-            // would invalidate another simultaneous, successful request.
-            if (delivery.verificationId) db.delete(verification).where(eq(verification.id, delivery.verificationId)).run()
+
+            if (delivery.verificationId) {
+              db.delete(verification).where(eq(verification.id, delivery.verificationId)).run()
+            }
+          } else {
+            throw new Error('Unable to send sign-in email')
           }
-          else throw new Error('Unable to send sign-in email')
         }
       },
     }),

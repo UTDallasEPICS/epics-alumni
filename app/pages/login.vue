@@ -8,6 +8,7 @@
   const isSubmitting = ref(false)
   const isResending = ref(false)
   const helpOpen = ref(false)
+  const emailError = ref('')
 
   // Replace later with the real EPICS support email.
   const supportEmail = 'YOUR-SUPPORT-EMAIL@utdallas.edu'
@@ -33,6 +34,13 @@
     otp: [] as string[],
   })
 
+  watch(
+    () => state.email,
+    () => {
+      emailError.value = ''
+    }
+  )
+
   async function handleSubmit() {
     if (isSubmitting.value) {
       return
@@ -50,12 +58,26 @@
       return
     }
 
+    emailError.value = ''
     isSubmitting.value = true
 
     try {
-      state.email = parsed.data.email
+      state.email = parsed.data.email.trim().toLowerCase()
 
       if (!isEmailSent.value) {
+        const account = await $fetch<{ exists: boolean }>('/api/auth/account-exists', {
+          query: {
+            email: state.email,
+          },
+        })
+
+        if (!account.exists) {
+          emailError.value =
+            'No Alumni Tracker account exists with this email. Create an account to continue.'
+
+          return
+        }
+
         const { error } = await authClient.emailOtp.sendVerificationOtp({
           email: state.email,
           type: 'sign-in',
@@ -156,6 +178,7 @@
     }
 
     isEmailSent.value = false
+    emailError.value = ''
     state.otp = []
   }
 </script>
@@ -181,7 +204,7 @@
       </div>
 
       <UForm :schema="schema" :state="state" class="login-form" @submit="handleSubmit">
-        <!-- EMAIL STEP -->
+        <!-- Email step -->
         <div v-if="!isEmailSent" class="email-step">
           <UFormField name="email" label="Email address" :ui="{ error: 'hidden' }">
             <UInput
@@ -195,12 +218,18 @@
             />
           </UFormField>
 
+          <p v-if="emailError" class="email-error">
+            <span class="material-symbols-outlined"> error </span>
+
+            <span>{{ emailError }}</span>
+          </p>
+
           <button type="button" class="forgot-email-link" @click="helpOpen = true">
             Forgot account email?
           </button>
         </div>
 
-        <!-- VERIFICATION STEP -->
+        <!-- Verification step -->
         <div v-else class="verification-section">
           <p class="verification-label">Verification code</p>
 
@@ -227,7 +256,7 @@
           </div>
         </div>
 
-        <!-- PRIMARY ACTION -->
+        <!-- Primary action -->
         <UButton
           :loading="isSubmitting"
           :disabled="isSubmitting || isResending"
@@ -238,7 +267,7 @@
           {{ isEmailSent ? 'Verify and sign in' : 'Send verification code' }}
         </UButton>
 
-        <!-- CHANGE EMAIL -->
+        <!-- Change email -->
         <button
           v-if="isEmailSent"
           type="button"
@@ -250,7 +279,7 @@
         </button>
       </UForm>
 
-      <!-- CREATE ACCOUNT ONLY ON EMAIL STEP -->
+      <!-- Create account -->
       <template v-if="!isEmailSent">
         <div class="divider">
           <span>or</span>
@@ -264,7 +293,7 @@
       </template>
     </section>
 
-    <!-- FORGOT EMAIL MODAL -->
+    <!-- Forgot email modal -->
     <UModal
       v-model:open="helpOpen"
       title="Account email assistance"
@@ -301,8 +330,10 @@
 <style scoped>
   .login-page {
     min-height: 100vh;
+
     display: grid;
     place-items: center;
+
     padding: 48px 24px;
 
     background: linear-gradient(180deg, #f6f7f6 0%, #eef1ef 100%);
@@ -310,6 +341,7 @@
 
   .login-card {
     width: min(100%, 520px);
+
     padding: 44px 50px 40px;
 
     background: #ffffff;
@@ -320,7 +352,7 @@
     box-shadow: 0 18px 50px rgb(0 0 0 / 8%);
   }
 
-  /* BRAND */
+  /* Brand */
 
   .brand-section {
     text-align: center;
@@ -375,7 +407,7 @@
     max-width: 340px;
   }
 
-  /* FORM */
+  /* Form */
 
   .login-form {
     display: grid;
@@ -409,11 +441,33 @@
     box-shadow: 0 0 0 2px rgb(21 71 52 / 12%);
   }
 
-  /* EMAIL */
+  /* Email */
 
   .email-step {
     display: grid;
     gap: 9px;
+  }
+
+  .email-error {
+    display: flex;
+    align-items: flex-start;
+
+    gap: 6px;
+
+    margin: 0;
+
+    color: #b42318;
+
+    font-size: 0.86rem;
+    line-height: 1.4;
+  }
+
+  .email-error .material-symbols-outlined {
+    flex-shrink: 0;
+
+    margin-top: 1px;
+
+    font-size: 18px;
   }
 
   .forgot-email-link {
@@ -441,7 +495,7 @@
     color: #38634f;
   }
 
-  /* VERIFICATION */
+  /* Verification */
 
   .verification-section {
     display: grid;
@@ -497,7 +551,7 @@
     box-shadow: 0 0 0 3px rgb(21 71 52 / 10%);
   }
 
-  /* RESEND */
+  /* Resend */
 
   .resend-row {
     display: flex;
@@ -540,7 +594,7 @@
     cursor: default;
   }
 
-  /* MAIN BUTTON */
+  /* Main button */
 
   .primary-button {
     width: 100%;
@@ -562,7 +616,7 @@
     background: #38634f;
   }
 
-  /* DIFFERENT EMAIL */
+  /* Different email */
 
   .secondary-link {
     width: fit-content;
@@ -589,7 +643,7 @@
     color: #4f5853;
   }
 
-  /* DIVIDER */
+  /* Divider */
 
   .divider {
     display: flex;
@@ -616,7 +670,7 @@
     background: #dfe3e1;
   }
 
-  /* CREATE ACCOUNT */
+  /* Create account */
 
   .create-account-section {
     text-align: center;
@@ -660,7 +714,7 @@
     background: #f1f6f3;
   }
 
-  /* HELP MODAL */
+  /* Help modal */
 
   .help-content {
     display: grid;
@@ -701,7 +755,7 @@
     font-size: 0.86rem;
   }
 
-  /* MOBILE */
+  /* Mobile */
 
   @media (max-width: 560px) {
     .login-page {

@@ -1,14 +1,21 @@
+import { fileURLToPath } from 'node:url'
 import { blockPrivateAssets } from './server/utils/private-assets'
 
-// https://nuxt.com/docs/api/configuration/nuxt-config
+const sharedProfilePath = fileURLToPath(new URL('./shared/profile.ts', import.meta.url)).replace(
+  /\\/g,
+  '/'
+)
+
 export default defineNuxtConfig({
+  buildDir: '.nuxt',
+
   compatibilityDate: '2025-07-15',
 
   devtools: { enabled: true },
 
   modules: ['@nuxt/ui', '@nuxt/image', '@nuxt/eslint'],
 
-  css: ['./assets/css/main.css'],
+  css: ['~/assets/css/main.css'],
 
   app: {
     head: {
@@ -22,27 +29,61 @@ export default defineNuxtConfig({
   },
 
   nitro: {
-    // Never copy legacy private uploads to the deployable public directory.
+    // Never expose legacy private uploads.
     ignore: ['**/images/users/**'],
+
     devHandlers: [{ handler: blockPrivateAssets }],
+
+    serverAssets: [
+      {
+        baseName: 'import-docs',
+        dir: './docs/import',
+      },
+    ],
+
+    rollupConfig: {
+      plugins: [
+        {
+          name: 'epics-resolve-shared-profile',
+
+          resolveId: {
+            order: 'pre',
+
+            handler(source, importer) {
+              const normalizedSource = source.replace(/\\/g, '/')
+
+              const normalizedImporter = importer?.replace(/\\/g, '/') ?? ''
+
+              if (
+                /^(?:\.\.\/)+shared\/profile\.ts$/.test(normalizedSource) &&
+                normalizedImporter.includes('/dist/server/_nuxt/')
+              ) {
+                return sharedProfilePath
+              }
+
+              return null
+            },
+          },
+        },
+      ],
+    },
   },
 
-  // Prettier owns formatting; ESLint handles logic only (no stylistic rules).
   eslint: {
     config: {
       stylistic: false,
     },
   },
 
-  // Surface TypeScript errors in the terminal during `nuxt dev`. Not during
-  // `nuxt build`: the in-build vue-tsc runs in a clean environment where it
-  // can't resolve auto-imports/module types and fails the Docker deploy. CI
-  // runs `pnpm typecheck` (nuxi typecheck) as the real gate.
   typescript: {
     typeCheck: process.env.NODE_ENV !== 'production',
   },
 
   vite: {
+    ssr: {
+      noExternal: [/[/\\]shared[/\\]/],
+    },
+
     server: {
       fs: {
         deny: [
