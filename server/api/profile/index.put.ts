@@ -104,23 +104,21 @@ export default defineEventHandler(async (event) => {
            */
           const isEpicsStudent = previous?.isEpicsStudent ?? false
 
-          /*
-           * Student onboarding requires graduation year.
-           *
-           * Non-students do not need a graduation year or major.
-           */
+          // Missing optional fields must preserve the stored value; an explicit
+          // empty string clears it. Compute publication from the merged state.
+          const mergeField = (value: string | undefined, stored: string | null | undefined) =>
+            value === undefined ? (stored ?? null) : value === '' ? null : value
+
+          const major = isEpicsStudent ? mergeField(data.major, previous?.major) : null
+
           const onboarding = deriveOnboarding({
             name: data.name,
             isEpicsStudent,
             graduationYear: isEpicsStudent ? data.graduationYear : '',
           })
 
-          /*
-           * Automatically publish eligible profiles. Publication is not
-           * a user-editable setting.
-           */
           const directoryPublished =
-            onboarding.completed && (!isEpicsStudent || Boolean(data.major?.trim()))
+            onboarding.completed && (!isEpicsStudent || Boolean(major?.trim()))
 
           const now = new Date()
 
@@ -150,7 +148,7 @@ export default defineEventHandler(async (event) => {
            */
           const studentFields = isEpicsStudent
             ? {
-                major: data.major === undefined || data.major === '' ? null : data.major,
+                major,
 
                 graduationYear: data.graduationYear === '' ? null : Number(data.graduationYear),
               }
@@ -167,15 +165,9 @@ export default defineEventHandler(async (event) => {
            */
           const nonStudentFields = !isEpicsStudent
             ? {
-                contactEmail:
-                  data.contactEmail === undefined || data.contactEmail === ''
-                    ? null
-                    : data.contactEmail,
+                contactEmail: mergeField(data.contactEmail, previous?.contactEmail),
 
-                epicsConnection:
-                  data.epicsConnection === undefined || data.epicsConnection === ''
-                    ? null
-                    : data.epicsConnection,
+                epicsConnection: mergeField(data.epicsConnection, previous?.epicsConnection),
               }
             : {
                 contactEmail: null,
@@ -186,43 +178,15 @@ export default defineEventHandler(async (event) => {
            * Fields shared by students and non-students.
            */
           const sharedFields = {
-            company: data.company === undefined || data.company === '' ? null : data.company,
-
-            jobTitle: data.jobTitle === undefined || data.jobTitle === '' ? null : data.jobTitle,
-
-            phoneNumber:
-              data.phoneNumber === undefined || data.phoneNumber === '' ? null : data.phoneNumber,
-
-            discord: data.discord === undefined || data.discord === '' ? null : data.discord,
-
-            /*
-             * Preserve existing contact information if an older
-             * client does not include this field in its request.
-             *
-             * An explicit empty string clears the field.
-             */
-            otherContact:
-              data.otherContact === undefined
-                ? (previous?.otherContact ?? null)
-                : data.otherContact === ''
-                  ? null
-                  : data.otherContact,
-
-            linkedinUrl:
-              data.linkedinUrl === undefined || data.linkedinUrl === '' ? null : data.linkedinUrl,
-
-            githubUrl:
-              data.githubUrl === undefined || data.githubUrl === '' ? null : data.githubUrl,
-
-            websiteUrl:
-              data.websiteUrl === undefined || data.websiteUrl === '' ? null : data.websiteUrl,
-
-            bio:
-              data.biography === undefined
-                ? (previous?.bio ?? null)
-                : data.biography === ''
-                  ? null
-                  : data.biography,
+            company: mergeField(data.company, previous?.company),
+            jobTitle: mergeField(data.jobTitle, previous?.jobTitle),
+            phoneNumber: mergeField(data.phoneNumber, previous?.phoneNumber),
+            discord: mergeField(data.discord, previous?.discord),
+            otherContact: mergeField(data.otherContact, previous?.otherContact),
+            linkedinUrl: mergeField(data.linkedinUrl, previous?.linkedinUrl),
+            githubUrl: mergeField(data.githubUrl, previous?.githubUrl),
+            websiteUrl: mergeField(data.websiteUrl, previous?.websiteUrl),
+            bio: mergeField(data.biography, previous?.bio),
 
             directoryPublished,
 

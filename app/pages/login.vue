@@ -42,7 +42,7 @@
   )
 
   async function handleSubmit() {
-    if (isSubmitting.value) {
+    if (isSubmitting.value || isResending.value) {
       return
     }
 
@@ -132,7 +132,7 @@
   }
 
   async function resendCode() {
-    if (isResending.value || !state.email) {
+    if (isResending.value || isSubmitting.value || !isEmailSent.value || !state.email) {
       return
     }
 

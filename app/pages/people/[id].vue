@@ -2,6 +2,7 @@
   import AppShell from '~/components/layout/AppShell.vue'
   import ProfileAvatarModal from '~/components/profile/ProfileAvatarModal.vue'
 
+  import { isProfessionalUrl } from '#shared/profile'
   import { peopleIdSchema, type PublicPeopleProfileEntry } from '#shared/people'
 
   interface ProjectPerson {
@@ -140,6 +141,21 @@
     return details
   })
 
+  // The API also validates these links. Keep a final check here before
+  // turning a returned URL into a clickable link.
+  const contactLinks = computed(() => {
+    const safeLink = (field: 'linkedinUrl' | 'githubUrl' | 'websiteUrl') => {
+      const value = data.value?.[field]
+      return value && isProfessionalUrl(value, field) ? value : null
+    }
+
+    return {
+      linkedinUrl: safeLink('linkedinUrl'),
+      githubUrl: safeLink('githubUrl'),
+      websiteUrl: safeLink('websiteUrl'),
+    }
+  })
+
   const hasContactInformation = computed(() => {
     const person = data.value
 
@@ -152,9 +168,9 @@
       person.phoneNumber ||
       person.discord ||
       person.otherContact?.trim() ||
-      person.linkedinUrl ||
-      person.githubUrl ||
-      person.websiteUrl
+      contactLinks.value.linkedinUrl ||
+      contactLinks.value.githubUrl ||
+      contactLinks.value.websiteUrl
     )
   })
 
@@ -420,7 +436,7 @@
               Alumni + Mentor -> both roles
               Mentor-only -> mentor projects
           -->
-          <section v-if="data.projects.length" class="projects-section">
+          <section v-if="data.projects?.length" class="projects-section">
             <h2>Projects</h2>
 
             <div class="project-grid">
@@ -517,8 +533,8 @@
             </a>
 
             <a
-              v-if="data.linkedinUrl"
-              :href="data.linkedinUrl"
+              v-if="contactLinks.linkedinUrl"
+              :href="contactLinks.linkedinUrl"
               target="_blank"
               rel="noopener noreferrer"
               class="contact-item"
@@ -549,8 +565,8 @@
             </a>
 
             <a
-              v-if="data.githubUrl"
-              :href="data.githubUrl"
+              v-if="contactLinks.githubUrl"
+              :href="contactLinks.githubUrl"
               target="_blank"
               rel="noopener noreferrer"
               class="contact-item"
@@ -591,8 +607,8 @@
             </div>
 
             <a
-              v-if="data.websiteUrl"
-              :href="data.websiteUrl"
+              v-if="contactLinks.websiteUrl"
+              :href="contactLinks.websiteUrl"
               target="_blank"
               rel="noopener noreferrer"
               class="contact-item"

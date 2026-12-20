@@ -129,7 +129,20 @@ describe('current-user profile handlers with real isolated SQLite', () => {
     websiteUrl: 'https://example.test/about',
   }
 
+  function createStudentProfile() {
+    isolated.db
+      .insert(schema.profile)
+      .values({
+        userId: 'owner',
+        isEpicsStudent: true,
+        createdAt: originalDate,
+        updatedAt: originalDate,
+      })
+      .run()
+  }
+
   it('persists all professional fields, trims them, and returns them after reload', async () => {
+    createStudentProfile()
     const padded = Object.fromEntries(
       Object.entries(professional).map(([key, value]) => [key, `  ${value}  `])
     )
@@ -150,7 +163,7 @@ describe('current-user profile handlers with real isolated SQLite', () => {
       },
     })
 
-    expect(await (await call()).json()).toEqual(saved)
+    expect(await (await call()).json()).toEqual({ ...saved, projects: [] })
 
     expect(await (await call('GET', undefined, 'first')).json()).toMatchObject({
       major: '',
@@ -160,6 +173,7 @@ describe('current-user profile handlers with real isolated SQLite', () => {
   })
 
   it('preserves omitted fields for older clients and clears explicitly empty fields to null', async () => {
+    createStudentProfile()
     await call('PUT', {
       ...valid,
       ...professional,
@@ -197,6 +211,42 @@ describe('current-user profile handlers with real isolated SQLite', () => {
         completed: true,
         missingFields: [],
       },
+    })
+  })
+
+  it('preserves omitted non-student and shared contact fields and supports explicit clearing', async () => {
+    const contact = {
+      contactEmail: 'work@example.test',
+      epicsConnection: 'Sponsor',
+      phoneNumber: '214-555-0123',
+      discord: 'owner',
+      otherContact: 'Signal: owner',
+    }
+    expect((await call('PUT', { ...valid, ...contact })).status).toBe(200)
+    expect(await (await call('PUT', valid)).json()).toMatchObject({
+      ...contact,
+      isEpicsStudent: false,
+      directoryPublished: true,
+    })
+    expect(
+      await (await call('PUT', { ...valid, otherContact: '', contactEmail: '' })).json()
+    ).toMatchObject({ ...contact, otherContact: '', contactEmail: '' })
+    expect(await (await call()).json()).toMatchObject({
+      ...contact,
+      otherContact: '',
+      contactEmail: '',
+    })
+  })
+
+  it('preserves publication when an older student client omits the existing major', async () => {
+    createStudentProfile()
+    expect(await (await call('PUT', { ...valid, major: 'CS' })).json()).toMatchObject({
+      directoryPublished: true,
+      major: 'CS',
+    })
+    expect(await (await call('PUT', valid)).json()).toMatchObject({
+      directoryPublished: true,
+      major: 'CS',
     })
   })
 
@@ -371,6 +421,12 @@ describe('current-user profile handlers with real isolated SQLite', () => {
       graduationYear: '',
       biography: '',
       imageUrl: null,
+      originalImageUrl: null,
+      isEpicsStudent: false,
+      contactEmail: '',
+      epicsConnection: '',
+      otherContact: '',
+      projects: [],
 
       directoryPublished: false,
 
@@ -386,9 +442,9 @@ describe('current-user profile handlers with real isolated SQLite', () => {
       websiteUrl: '',
 
       onboarding: {
-        completed: false,
+        completed: true,
 
-        missingFields: ['graduationYear'],
+        missingFields: [],
       },
     })
 
@@ -403,7 +459,8 @@ describe('current-user profile handlers with real isolated SQLite', () => {
     expect(await (await call()).json()).toMatchObject({
       id: 'owner',
       name: 'Updated Owner',
-      graduationYear: '2026',
+      isEpicsStudent: false,
+      graduationYear: '',
       biography: valid.biography,
     })
 
@@ -455,6 +512,7 @@ describe('current-user profile handlers with real isolated SQLite', () => {
         userId: 'owner',
 
         ...preserved,
+        isEpicsStudent: true,
 
         updatedAt: originalDate,
       })
@@ -604,18 +662,23 @@ describe('current-user profile handlers with real isolated SQLite', () => {
     expect(Object.keys(response).sort()).toEqual([
       'biography',
       'company',
+      'contactEmail',
       'directoryPublished',
       'discord',
       'email',
+      'epicsConnection',
       'githubUrl',
       'graduationYear',
       'id',
       'imageUrl',
+      'isEpicsStudent',
       'jobTitle',
       'linkedinUrl',
       'major',
       'name',
       'onboarding',
+      'originalImageUrl',
+      'otherContact',
       'phoneNumber',
       'websiteUrl',
     ])

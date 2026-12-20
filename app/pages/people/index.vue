@@ -14,6 +14,7 @@
   const request = useRequestFetch()
 
   const profileType = ref<PeopleType | 'all'>('all')
+  const selectedTypes = ref('')
   const sort = ref<'name_asc' | 'name_desc'>('name_asc')
   const search = ref('')
 
@@ -50,8 +51,10 @@
   watch(
     () => route.query,
     () => {
+      cancelSearch()
       const values = query.value.success ? query.value.data : peopleQuerySchema.parse({})
 
+      selectedTypes.value = values.types
       const selectedType = values.types && !values.types.includes(',') ? values.types : ''
 
       profileType.value =
@@ -116,8 +119,12 @@
   function currentQuery() {
     const nextQuery: Record<string, string> = {}
 
-    if (profileType.value !== 'all') {
-      nextQuery.types = profileType.value
+    if (selectedTypes.value) {
+      nextQuery.types = selectedTypes.value
+    }
+
+    if (query.value.success && query.value.data.limit !== 60) {
+      nextQuery.limit = String(query.value.data.limit)
     }
 
     if (sort.value !== 'name_asc') {
@@ -133,31 +140,38 @@
     return nextQuery
   }
 
-  watch([profileType, sort], async () => {
-    await navigateTo({
-      path: '/people',
-      query: currentQuery(),
-    })
-  })
-
-  watch(search, () => {
-    if (searchTimer) {
+  // Only input events change the URL. Restoring a route (including browser
+  // Back/Forward) must not trigger a second navigation that drops its page.
+  function cancelSearch() {
+    if (searchTimer !== undefined) {
       clearTimeout(searchTimer)
+      searchTimer = undefined
     }
+  }
 
-    searchTimer = setTimeout(() => {
-      void navigateTo({
-        path: '/people',
-        query: currentQuery(),
-      })
-    }, 250)
-  })
+  function applyFilters() {
+    cancelSearch()
+    void navigateTo({ path: '/people', query: currentQuery() })
+  }
 
-  onBeforeUnmount(() => {
-    if (searchTimer) {
-      clearTimeout(searchTimer)
-    }
-  })
+  function updateProfileType(value: PeopleType | 'all') {
+    profileType.value = value
+    selectedTypes.value = value === 'all' ? '' : value
+    applyFilters()
+  }
+
+  function updateSort(value: 'name_asc' | 'name_desc') {
+    sort.value = value
+    applyFilters()
+  }
+
+  function updateSearch(value: string) {
+    search.value = value
+    cancelSearch()
+    searchTimer = setTimeout(applyFilters, 250)
+  }
+
+  onBeforeUnmount(cancelSearch)
 
   function openProfile(person: PeopleDirectoryEntry) {
     void navigateTo(`/people/${encodeURIComponent(person.id)}`)
@@ -189,10 +203,13 @@
           <h1>Profiles</h1>
 
           <PeopleFilter
-            v-model="profileType"
-            v-model:sort="sort"
-            v-model:search="search"
+            :model-value="profileType"
+            :sort="sort"
+            :search="search"
             class="profile-filter"
+            @update:model-value="updateProfileType"
+            @update:sort="updateSort"
+            @update:search="updateSearch"
           />
         </header>
 
@@ -201,7 +218,9 @@
 
           <div v-else-if="error" class="state-card" role="alert">
             <h2>Unable to load profiles</h2>
-            <p>Please try again.</p>
+            <p>
+              {{ query.success ? 'Please try again.' : 'People directory filters are invalid.' }}
+            </p>
 
             <button type="button" class="retry-button" @click="refresh()">Retry</button>
           </div>

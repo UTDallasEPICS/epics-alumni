@@ -6,13 +6,16 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
-import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport, mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 
 import App from '../../app/app.vue'
-import type { VueWrapper } from '@vue/test-utils'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
+import { clearNuxtData } from '#app'
 
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
+  admin: false,
+  unseen: false,
   request: vi.fn(async () => ({
     user: {
       id: 'owner',
@@ -23,6 +26,15 @@ const mocks = vi.hoisted(() => ({
 mockNuxtImport('navigateTo', () => mocks.navigate)
 mockNuxtImport('useRequestFetch', () => () => mocks.request)
 
+registerEndpoint('/api/admin/status', () => ({
+  role: mocks.admin ? 'admin' : 'user',
+  isAdmin: mocks.admin,
+}))
+registerEndpoint('/api/notifications/status', () => ({
+  hasUnseen: mocks.unseen,
+  unseenCount: mocks.unseen ? 1 : 0,
+}))
+
 const mounted: VueWrapper[] = []
 
 describe('application shell (app.vue)', () => {
@@ -30,6 +42,9 @@ describe('application shell (app.vue)', () => {
 
   beforeEach(() => {
     mocks.navigate.mockClear()
+    mocks.admin = false
+    mocks.unseen = false
+    clearNuxtData()
 
     mocks.request.mockResolvedValue({
       user: {
@@ -44,6 +59,7 @@ describe('application shell (app.vue)', () => {
     mounted.splice(0).forEach((wrapper) => wrapper.unmount())
 
     fetchSpy.mockRestore()
+    clearNuxtData()
   })
 
   it('links the EPICS logo to the home route', async () => {
@@ -89,35 +105,41 @@ describe('application shell (app.vue)', () => {
 
     expect(wrapper.find('[aria-label="Projects"]').exists()).toBe(true)
 
-    expect(wrapper.find('[aria-label="Messages"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="Messages"]').exists()).toBe(false)
 
     expect(wrapper.find('[aria-label="Notifications"]').exists()).toBe(true)
 
-    expect(wrapper.find('[aria-label="Profile"]').exists()).toBe(true)
+    expect(wrapper.get('[aria-label="Me"]').attributes('href')).toBe('/profile')
+    expect(wrapper.find('[aria-label="Admin"]').exists()).toBe(false)
+    expect(wrapper.find('input[aria-label="Search"]').exists()).toBe(false)
 
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('searches from the header using the project search flow', async () => {
+  it('shows the Admin navigation link only when the status API confirms admin access', async () => {
+    mocks.admin = true
     const wrapper = await mountSuspended(App, {
       route: '/',
-      global: {
-        stubs: {
-          NuxtPage: true,
-        },
-      },
+      global: { stubs: { NuxtPage: true } },
     })
-
     mounted.push(wrapper)
+    await flushPromises()
+    expect(wrapper.get('[aria-label="Admin"]').attributes('href')).toBe('/admin')
+  })
 
-    const searchInput = wrapper.get('input[aria-label="Search"]')
-
-    await searchInput.setValue('  Ada  ')
-
-    await wrapper.get('form.search').trigger('submit')
-
-    expect(mocks.navigate).toHaveBeenCalledWith('/projects')
-
-    expect((searchInput.element as HTMLInputElement).value).toBe('Ada')
+  it('updates the notification dot when notifications are marked seen', async () => {
+    mocks.unseen = true
+    const wrapper = await mountSuspended(App, {
+      route: '/',
+      global: { stubs: { NuxtPage: true } },
+    })
+    mounted.push(wrapper)
+    await flushPromises()
+    expect(wrapper.find('[aria-label="New notifications"]').exists()).toBe(true)
+    mocks.unseen = false
+    window.dispatchEvent(new Event('notifications-updated'))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[aria-label="New notifications"]').exists()).toBe(false)
+    )
   })
 })

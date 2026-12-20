@@ -10,8 +10,14 @@ import list, { queryAlumni, queryAlumnus } from '../../server/api/alumni/index.g
 import detail from '../../server/api/alumni/[id].get'
 import { alumniQuerySchema } from '../../shared/alumni'
 
-const isolated = vi.hoisted(() => ({ db: undefined as unknown as BetterSQLite3Database<typeof schema> }))
-vi.mock('../../server/utils/db', () => ({ get db() { return isolated.db } }))
+const isolated = vi.hoisted(() => ({
+  db: undefined as unknown as BetterSQLite3Database<typeof schema>,
+}))
+vi.mock('../../server/utils/db', () => ({
+  get db() {
+    return isolated.db
+  },
+}))
 let sqlite: InstanceType<typeof Database>
 let request: ReturnType<typeof toWebHandler>
 const statements: string[] = []
@@ -20,31 +26,89 @@ beforeEach(() => {
   vi.stubGlobal('createError', createError)
   sqlite = new Database(':memory:')
 
-  isolated.db = drizzle(sqlite, { schema, logger: { logQuery(query) { statements.push(query) } } })
+  isolated.db = drizzle(sqlite, {
+    schema,
+    logger: {
+      logQuery(query) {
+        statements.push(query)
+      },
+    },
+  })
   migrate(isolated.db, { migrationsFolder: 'drizzle' })
-  isolated.db.insert(schema.user).values([
-    { id: 'b', name: 'Ada', email: 'b@example.test' },
-    { id: 'a', name: 'ada', email: 'a@example.test', image: 'users/a/images/11111111-1111-4111-8111-111111111111' },
-    { id: 'c', name: 'Grace', email: 'c@example.test', image: '../../secret' },
-    { id: 'd', name: '100%_\\ literal', email: 'd@example.test' },
-    { id: 'e', name: 'No Profile', email: 'e@example.test' },
-  ]).run()
-  isolated.db.insert(schema.profile).values([
-    { userId: 'a', major: 'Computer Science', company: 'Acme', jobTitle: 'Engineer', graduationYear: 2026, bio: 'Bio', githubUrl: 'https://github.com/ada' },
-    { userId: 'b', major: 'Computer Engineering', company: 'ACME', jobTitle: 'Manager', graduationYear: 2025 },
-    { userId: 'c', major: 'Math', company: 'Other', jobTitle: 'Engineer', graduationYear: 2026 },
-    { userId: 'd', major: '100%_\\ literal', company: 'Other', jobTitle: 'Analyst', graduationYear: 2024 },
-  ]).run()
+  isolated.db
+    .insert(schema.user)
+    .values([
+      { id: 'b', name: 'Ada', email: 'b@example.test' },
+      {
+        id: 'a',
+        name: 'ada',
+        email: 'a@example.test',
+        image: 'users/a/images/11111111-1111-4111-8111-111111111111',
+      },
+      { id: 'c', name: 'Grace', email: 'c@example.test', image: '../../secret' },
+      { id: 'd', name: '100%_\\ literal', email: 'd@example.test' },
+      { id: 'e', name: 'No Profile', email: 'e@example.test' },
+    ])
+    .run()
+  isolated.db
+    .insert(schema.profile)
+    .values([
+      {
+        userId: 'a',
+        isEpicsStudent: true,
+        major: 'Computer Science',
+        company: 'Acme',
+        jobTitle: 'Engineer',
+        graduationYear: 2026,
+        bio: 'Bio',
+        githubUrl: 'https://github.com/ada',
+      },
+      {
+        userId: 'b',
+        isEpicsStudent: true,
+        major: 'Computer Engineering',
+        company: 'ACME',
+        jobTitle: 'Manager',
+        graduationYear: 2025,
+      },
+      {
+        userId: 'c',
+        isEpicsStudent: true,
+        major: 'Math',
+        company: 'Other',
+        jobTitle: 'Engineer',
+        graduationYear: 2026,
+      },
+      {
+        userId: 'd',
+        isEpicsStudent: true,
+        major: '100%_\\ literal',
+        company: 'Other',
+        jobTitle: 'Analyst',
+        graduationYear: 2024,
+      },
+    ])
+    .run()
   const app = createApp({ onError: () => {} })
-  app.use(eventHandler((event) => {
-    if (event.headers.get('x-test-user')) event.context.user = { id: 'a', name: 'Ada', email: 'a@example.test', emailVerified: true, createdAt: new Date(), updatedAt: new Date() }
-    const id = event.headers.get('x-test-detail-id')
-    if (id !== null) {
-      event.context.params = { id }
-      return detail(event)
-    }
-    return list(event)
-  }))
+  app.use(
+    eventHandler((event) => {
+      if (event.headers.get('x-test-user'))
+        event.context.user = {
+          id: 'a',
+          name: 'Ada',
+          email: 'a@example.test',
+          emailVerified: true,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        }
+      const id = event.headers.get('x-test-detail-id')
+      if (id !== null) {
+        event.context.params = { id }
+        return detail(event)
+      }
+      return list(event)
+    })
+  )
   request = toWebHandler(app)
   statements.length = 0
 })
@@ -55,9 +119,14 @@ afterEach(() => {
 })
 
 function call(query = '', id?: string, authenticated = true) {
-  return request(new Request(`http://localhost/api/alumni${query}`, {
-    headers: { ...(authenticated ? { 'x-test-user': 'a' } : {}), ...(id === undefined ? {} : { 'x-test-detail-id': id }) },
-  }))
+  return request(
+    new Request(`http://localhost/api/alumni${query}`, {
+      headers: {
+        ...(authenticated ? { 'x-test-user': 'a' } : {}),
+        ...(id === undefined ? {} : { 'x-test-detail-id': id }),
+      },
+    })
+  )
 }
 
 // This predicate exists only in disposable fixture tests. Live handlers always
@@ -77,7 +146,17 @@ describe('authenticated directory routes with private-by-default profiles', () =
     const response = await call('?page=3&limit=2')
     expect(response.status).toBe(200)
     expect(response.headers.get('cache-control')).toBe('private, no-store')
-    expect(await response.json()).toEqual({ data: [], pagination: { page: 3, limit: 2, total: 0, totalPages: 0, hasNextPage: false, hasPreviousPage: false } })
+    expect(await response.json()).toEqual({
+      data: [],
+      pagination: {
+        page: 3,
+        limit: 2,
+        total: 0,
+        totalPages: 0,
+        hasNextPage: false,
+        hasPreviousPage: false,
+      },
+    })
   })
 
   it.each(['a', 'e', 'missing'])('returns 404 for unpublished or missing ID %s', async (id) => {
@@ -90,7 +169,19 @@ describe('authenticated directory routes with private-by-default profiles', () =
     expect((await call('', id)).status).toBe(400)
   })
 
-  it.each(['?published=true', '?email=x', '?__proto__=x', '?constructor=x', '?=x', '?page=1&page=1', '?q=ada&q=grace', '?limit=51', '?page=1e2', '?sort=email_asc', '?graduationYear=abc'])('rejects invalid route query %s', async (query) => {
+  it.each([
+    '?published=true',
+    '?email=x',
+    '?__proto__=x',
+    '?constructor=x',
+    '?=x',
+    '?page=1&page=1',
+    '?q=ada&q=grace',
+    '?limit=51',
+    '?page=1e2',
+    '?sort=email_asc',
+    '?graduationYear=abc',
+  ])('rejects invalid route query %s', async (query) => {
     expect((await call(query)).status).toBe(400)
     expect(statements).toHaveLength(0)
   })
@@ -107,10 +198,15 @@ describe('authenticated directory routes with private-by-default profiles', () =
 
 describe('directory SQL with explicit synthetic eligibility', () => {
   it.each([
-    [{ q: 'ADA' }, ['a', 'b']], [{ major: 'computer' }, ['a', 'b']],
-    [{ company: 'acme' }, ['a', 'b']], [{ jobTitle: 'ENGINEER' }, ['a', 'c']],
+    [{ q: 'ADA' }, ['a', 'b']],
+    [{ major: 'computer' }, ['a', 'b']],
+    [{ company: 'acme' }, ['a', 'b']],
+    [{ jobTitle: 'ENGINEER' }, ['a', 'c']],
     [{ graduationYear: '2026' }, ['a', 'c']],
-    [{ q: 'ad', major: 'science', company: 'acme', jobTitle: 'engineer', graduationYear: '2026' }, ['a']],
+    [
+      { q: 'ad', major: 'science', company: 'acme', jobTitle: 'engineer', graduationYear: '2026' },
+      ['a'],
+    ],
   ] as const)('applies filters %j consistently to results and count', (query, ids) => {
     const result = search(query)
     expect(result.data.map((entry) => entry.id)).toEqual(ids)
@@ -128,8 +224,10 @@ describe('directory SQL with explicit synthetic eligibility', () => {
   })
 
   it.each([
-    ['name_asc', ['d', 'a', 'b', 'c']], ['name_desc', ['c', 'a', 'b', 'd']],
-    ['graduation_year_asc', ['d', 'b', 'a', 'c']], ['graduation_year_desc', ['a', 'c', 'b', 'd']],
+    ['name_asc', ['d', 'a', 'b', 'c']],
+    ['name_desc', ['c', 'a', 'b', 'd']],
+    ['graduation_year_asc', ['d', 'b', 'a', 'c']],
+    ['graduation_year_desc', ['a', 'c', 'b', 'd']],
   ] as const)('uses stable %s with ID tie-breaking', (sort, ids) => {
     expect(search({ sort }).data.map((entry) => entry.id)).toEqual(ids)
   })
@@ -137,7 +235,14 @@ describe('directory SQL with explicit synthetic eligibility', () => {
   it('paginates in SQL with consistent totals and no N+1 queries', () => {
     const result = search({ page: '2', limit: '2' })
     expect(result.data.map((entry) => entry.id)).toEqual(['b', 'c'])
-    expect(result.pagination).toEqual({ page: 2, limit: 2, total: 4, totalPages: 2, hasNextPage: false, hasPreviousPage: true })
+    expect(result.pagination).toEqual({
+      page: 2,
+      limit: 2,
+      total: 4,
+      totalPages: 2,
+      hasNextPage: false,
+      hasPreviousPage: true,
+    })
     const selects = statements.filter((query) => query.startsWith('select'))
     expect(selects).toHaveLength(2)
     expect(selects[1]).toContain('limit ? offset ?')
@@ -147,20 +252,37 @@ describe('directory SQL with explicit synthetic eligibility', () => {
   it('applies the same explicit eligibility to list and detail and serializes safe fields', () => {
     const entry = queryAlumnus(isolated.db, 'a', fixtureEligibility)!
     expect(entry).toEqual(search({ q: 'ada' }).data[0])
-    expect(Object.keys(entry).sort()).toEqual(['biography', 'company', 'githubUrl', 'graduationYear', 'id', 'imageUrl', 'jobTitle', 'linkedinUrl', 'major', 'name', 'websiteUrl'])
+    expect(Object.keys(entry).sort()).toEqual([
+      'biography',
+      'company',
+      'githubUrl',
+      'graduationYear',
+      'id',
+      'imageUrl',
+      'jobTitle',
+      'linkedinUrl',
+      'major',
+      'name',
+      'websiteUrl',
+    ])
     expect(entry.imageUrl).toBe('/api/users/a/profile')
     expect(queryAlumnus(isolated.db, 'c', fixtureEligibility)?.imageUrl).toBeNull()
     expect(queryAlumnus(isolated.db, 'e', fixtureEligibility)).toBeNull()
     expect(queryAlumnus(isolated.db, 'missing', sql`1 = 1`)).toBeNull()
-    expect(queryAlumni(isolated.db, alumniQuerySchema.parse({}), eq(schema.user.id, 'e')).data[0]).toMatchObject({ major: null, biography: null, graduationYear: null })
+    expect(
+      queryAlumni(isolated.db, alumniQuerySchema.parse({}), eq(schema.user.id, 'e')).data[0]
+    ).toMatchObject({ major: null, biography: null, graduationYear: null })
     expect(JSON.stringify(search())).not.toContain('@example.test')
   })
 })
 
-
 describe('live persisted publication policy', () => {
   it('uses the same policy for search, combined filters, totals, pagination, and details', async () => {
-    isolated.db.update(schema.profile).set({ directoryPublished: true }).where(inArray(schema.profile.userId, ['a', 'b'])).run()
+    isolated.db
+      .update(schema.profile)
+      .set({ directoryPublished: true })
+      .where(inArray(schema.profile.userId, ['a', 'b']))
+      .run()
     const first = await (await call('?q=ad&major=computer&company=acme&limit=1')).json()
     expect(first.data.map((entry: { id: string }) => entry.id)).toEqual(['a'])
     expect(first.pagination).toMatchObject({ total: 2, totalPages: 2, hasNextPage: true })
@@ -169,8 +291,14 @@ describe('live persisted publication policy', () => {
     expect(await (await call('', 'a')).json()).toEqual(first.data[0])
     expect(JSON.stringify(first)).not.toContain('email')
     expect((await call('', 'c')).status).toBe(404)
-    expect((await (await call('?q=Grace&major=Math&graduationYear=2026')).json()).pagination.total).toBe(0)
-    isolated.db.update(schema.profile).set({ directoryPublished: false }).where(eq(schema.profile.userId, 'a')).run()
+    expect(
+      (await (await call('?q=Grace&major=Math&graduationYear=2026')).json()).pagination.total
+    ).toBe(0)
+    isolated.db
+      .update(schema.profile)
+      .set({ directoryPublished: false })
+      .where(eq(schema.profile.userId, 'a'))
+      .run()
     expect((await call('', 'a')).status).toBe(404)
     const remaining = await (await call('?q=ad&limit=1')).json()
     expect(remaining.pagination.total).toBe(1)
@@ -178,15 +306,27 @@ describe('live persisted publication policy', () => {
   })
 
   it.each([
-    { major: '' }, { major: '\t\n\u00a0' }, { graduationYear: null }, { graduationYear: 1899 }, { graduationYear: 2026.5 },
+    { major: '' },
+    { major: '\t\n\u00a0' },
+    { graduationYear: null },
+    { graduationYear: 1899 },
+    { graduationYear: 2026.5 },
   ])('never exposes an incomplete legacy record even with consent: %j', async (changes) => {
-    isolated.db.update(schema.profile).set({ ...changes, directoryPublished: true }).where(eq(schema.profile.userId, 'a')).run()
+    isolated.db
+      .update(schema.profile)
+      .set({ ...changes, directoryPublished: true })
+      .where(eq(schema.profile.userId, 'a'))
+      .run()
     expect((await call('', 'a')).status).toBe(404)
     expect((await (await call()).json()).pagination.total).toBe(0)
   })
 
   it('also requires a nonblank saved name', async () => {
-    isolated.db.update(schema.profile).set({ directoryPublished: true }).where(eq(schema.profile.userId, 'a')).run()
+    isolated.db
+      .update(schema.profile)
+      .set({ directoryPublished: true })
+      .where(eq(schema.profile.userId, 'a'))
+      .run()
     isolated.db.update(schema.user).set({ name: '\t\u00a0' }).where(eq(schema.user.id, 'a')).run()
     expect((await call('', 'a')).status).toBe(404)
     expect((await (await call()).json()).data).toEqual([])

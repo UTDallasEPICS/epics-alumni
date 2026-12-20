@@ -5,6 +5,7 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 
 import ProfilePage from '../../app/pages/profile.vue'
+import ProfilePhotoEditorModal from '../../app/components/profile/ProfilePhotoEditorModal.vue'
 import { deriveOnboarding, type ProfileResponse } from '../../shared/profile'
 
 const mocks = vi.hoisted(() => ({
@@ -83,7 +84,10 @@ beforeEach(() => {
     githubUrl: 'https://github.com/owner',
     websiteUrl: 'https://example.test',
 
-    directoryPublished: false,
+    otherContact: '',
+    originalImageUrl: null,
+    directoryPublished: true,
+    projects: [],
 
     onboarding: {
       completed: true,
@@ -105,6 +109,7 @@ beforeEach(() => {
         return {
           message: 'Uploaded',
           imageUrl: '/api/users/owner/profile',
+          originalImageUrl: '/api/users/owner/profile/original',
         }
       }
 
@@ -119,6 +124,12 @@ beforeEach(() => {
         }
 
         backend.onboarding = deriveOnboarding(backend)
+        backend.directoryPublished =
+          backend.onboarding.completed && (!backend.isEpicsStudent || Boolean(backend.major.trim()))
+        // The PUT response does not include official project history.
+        const updated = { ...backend }
+        delete updated.projects
+        return updated
       }
 
       return {
@@ -165,27 +176,25 @@ function inputByLabel(wrapper: VueWrapper, text: string) {
 }
 
 async function edit(wrapper: VueWrapper, name = 'Changed Owner') {
-  await click(wrapper, 'Edit profile')
+  await click(wrapper, 'Edit Profile')
 
   await wrapper.get('input[placeholder="Enter your full name"]').setValue(name)
 }
 
-async function selectImage(wrapper: VueWrapper) {
-  const input = wrapper.get('input[type="file"]')
-
-  Object.defineProperty(input.element, 'files', {
-    value: [
-      new File(['fixture'], 'avatar.png', {
-        type: 'image/png',
-      }),
-    ],
-
-    configurable: true,
-  })
-
-  await input.trigger('change')
-
+// Exercise the real page-to-photo-editor contract. Canvas crop rendering is
+// not supported reliably in the test DOM; the modal supplies the cropped file.
+async function openPhotoEditor(wrapper: VueWrapper) {
+  await wrapper.get('button[aria-label="Edit profile picture"]').trigger('click')
   await flushPromises()
+  const modal = wrapper.getComponent(ProfilePhotoEditorModal)
+  return modal
+}
+
+function photoPayload() {
+  return {
+    avatar: new File(['cropped fixture'], 'avatar.png', { type: 'image/png' }),
+    original: new File(['original fixture'], 'original.png', { type: 'image/png' }),
+  }
 }
 
 describe('profile page', () => {
@@ -216,7 +225,7 @@ describe('profile page', () => {
   it('loads saved profile values into the editor', async () => {
     const wrapper = await mountPage()
 
-    await click(wrapper, 'Edit profile')
+    await click(wrapper, 'Edit Profile')
 
     expect(wrapper.get('input[placeholder="Enter your full name"]').element).toHaveProperty(
       'value',
@@ -285,6 +294,13 @@ describe('profile page', () => {
         graduationYear: '2030',
         major: 'Software Engineering',
         biography: 'Updated biography',
+        contactEmail: '',
+        epicsConnection: '',
+        company: professional.company,
+        jobTitle: professional.jobTitle,
+        githubUrl: professional.githubUrl,
+        websiteUrl: professional.websiteUrl,
+        otherContact: '',
 
         linkedinUrl: 'https://www.linkedin.com/in/changed-owner',
 
@@ -326,7 +342,7 @@ describe('profile page', () => {
 
     const reloaded = await mountPage()
 
-    await click(reloaded, 'Edit profile')
+    await click(reloaded, 'Edit Profile')
 
     expect(inputByLabel(reloaded, 'Phone number').element).toHaveProperty('value', '214 555 9876')
 
@@ -439,87 +455,144 @@ describe('profile page', () => {
 
     expect(mocks.fetch.mock.calls.filter(([, options]) => options?.method)).toHaveLength(0)
 
-    await click(wrapper, 'Edit profile')
+    await click(wrapper, 'Edit Profile')
 
     expect(inputByLabel(wrapper, 'Phone number').element).toHaveProperty('value', '469-555-1234')
   })
 
-  it('keeps project editing disabled', async () => {
+  it('keeps verified project history read-only and preserves it after a text save', async () => {
+    backend.projects = [
+      {
+        id: 'project-1',
+        projectTitle: 'Accessible Garden',
+        organization: 'Example partner',
+        projectCategory: 'Engineering',
+        semesters: [
+          {
+            id: 'semester-1',
+            term: 'Fall',
+            year: 2026,
+            status: 'New Project',
+            description: 'A verified project.',
+            semesterGoals: [],
+            skills: [],
+          },
+        ],
+      },
+    ]
     const wrapper = await mountPage()
 
+    expect(wrapper.text()).toContain('Accessible Garden')
     await edit(wrapper)
-
-    expect(wrapper.text()).toContain('Project editing is not available yet.')
-
-    const addProject = wrapper.findAll('button').find((button) => button.text() === 'Add project')
-
-    expect(addProject).toBeDefined()
-
-    expect(addProject!.attributes()).toHaveProperty('disabled')
-  })
-
-  it('uploads a profile picture through the upload endpoint', async () => {
-    const wrapper = await mountPage()
-
-    await edit(wrapper)
-
-    await selectImage(wrapper)
-
-    await click(wrapper, 'Save profile')
-
-    expect(mocks.fetch).toHaveBeenCalledWith(
-      '/api/users/upload',
-      expect.objectContaining({
-        method: 'POST',
-        body: expect.any(FormData),
-      })
+    expect(wrapper.text()).toContain('cannot be manually added or')
+    expect(wrapper.findAll('button').some((button) => /add project/i.test(button.text()))).toBe(
+      false
     )
 
-    expect(wrapper.get('.profile-avatar img').attributes('src')).toBe('/api/users/owner/profile')
+    await click(wrapper, 'Save profile')
+    expect(wrapper.text()).toContain('Accessible Garden')
+    expect(wrapper.text()).toContain('Fall 2026')
   })
 
-  it('reports image upload failure separately after profile text saves', async () => {
+  it('uploads a profile picture independently through the upload endpoint', async () => {
     const wrapper = await mountPage()
-
     await edit(wrapper)
 
-    await selectImage(wrapper)
+    const modal = await openPhotoEditor(wrapper)
+    const payload = photoPayload()
+    modal.vm.$emit('save', payload)
+    await flushPromises()
 
-    mocks.fetch
-      .mockImplementationOnce(
-        async (
-          _url: string,
-          options: {
-            body: object
-          }
-        ) => {
-          backend = {
-            ...backend,
-            ...options.body,
-          }
-
-          return {
-            ...backend,
-          }
-        }
-      )
-      .mockRejectedValueOnce(new Error('Upload failed'))
-
-    await click(wrapper, 'Save profile')
-
-    expect(backend.name).toBe('Changed Owner')
-
-    expect(wrapper.find('input[type="file"]').exists()).toBe(true)
-
-    expect(wrapper.text()).toContain('avatar.png')
-
+    expect(mocks.fetch).toHaveBeenCalledWith('/api/users/upload', {
+      method: 'POST',
+      body: expect.any(FormData),
+    })
+    const upload = mocks.fetch.mock.calls.find(([url]) => url === '/api/users/upload')!
+    const form = upload[1].body as FormData
+    expect(form.get('avatar')).toBeInstanceOf(File)
+    expect(form.get('original')).toBeInstanceOf(File)
+    expect((form.get('avatar') as File).name).toBe(payload.avatar.name)
+    expect((form.get('original') as File).name).toBe(payload.original.name)
+    expect(wrapper.get('.profile-avatar img').attributes('src')).toMatch(
+      /^\/api\/users\/owner\/profile\?v=\d+$/
+    )
+    expect(wrapper.findComponent(ProfilePhotoEditorModal).exists()).toBe(false)
+    expect(mocks.fetch.mock.calls.filter(([, options]) => options?.method === 'PUT')).toHaveLength(
+      0
+    )
+    expect(wrapper.get('input[name="name"]').element).toHaveProperty('value', 'Changed Owner')
     expect(mocks.toast).toHaveBeenCalledWith(
       expect.objectContaining({
-        title: 'Profile saved, image upload failed',
+        title: 'Profile photo updated',
+        color: 'success',
+      })
+    )
+  })
 
+  it('keeps the photo editor open after a failed upload and allows retry', async () => {
+    const wrapper = await mountPage()
+    await edit(wrapper)
+    const modal = await openPhotoEditor(wrapper)
+    const payload = photoPayload()
+
+    mocks.fetch.mockRejectedValueOnce(new Error('Upload failed'))
+    modal.vm.$emit('save', payload)
+    await flushPromises()
+
+    expect(backend.name).toBe('Session Owner')
+    expect(wrapper.findComponent(ProfilePhotoEditorModal).exists()).toBe(true)
+    expect(mocks.toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Unable to save profile photo',
         color: 'error',
       })
     )
+    expect(wrapper.find('.profile-avatar img').exists()).toBe(false)
+
+    modal.vm.$emit('save', payload)
+    await flushPromises()
+    expect(wrapper.findComponent(ProfilePhotoEditorModal).exists()).toBe(false)
+    expect(wrapper.get('.profile-avatar img').attributes('src')).toContain(
+      '/api/users/owner/profile?v='
+    )
+    await click(wrapper, 'Save profile')
+    expect(backend.name).toBe('Changed Owner')
+  })
+
+  it('uses first and last name and contact fields for a non-student profile', async () => {
+    backend = {
+      ...backend,
+      isEpicsStudent: false,
+      graduationYear: '',
+      major: '',
+      contactEmail: 'work@example.test',
+      epicsConnection: 'Sponsor',
+    }
+    const wrapper = await mountPage()
+    await click(wrapper, 'Edit Profile')
+    expect(wrapper.find('input[name="major"]').exists()).toBe(false)
+    expect(wrapper.get('input[name="firstName"]').element).toHaveProperty('value', 'Session')
+    expect(wrapper.get('input[name="lastName"]').element).toHaveProperty('value', 'Owner')
+    expect(wrapper.get('select[name="epicsConnection"]').element).toHaveProperty('value', 'Sponsor')
+    expect(wrapper.get('input[type="email"][readonly]').element).toHaveProperty(
+      'value',
+      backend.email
+    )
+    await wrapper.get('input[name="firstName"]').setValue('New')
+    await wrapper.get('input[name="lastName"]').setValue('Sponsor')
+    await wrapper.get('input[name="contactEmail"]').setValue('new-work@example.test')
+    await wrapper.get('input[name="otherContact"]').setValue('Signal: sponsor')
+    await click(wrapper, 'Save profile')
+    expect(backend).toMatchObject({
+      name: 'New Sponsor',
+      isEpicsStudent: false,
+      contactEmail: 'new-work@example.test',
+      epicsConnection: 'Sponsor',
+      otherContact: 'Signal: sponsor',
+    })
+    await click(wrapper, 'Contact')
+    expect(wrapper.find('a[href="mailto:new-work@example.test"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Signal: sponsor')
   })
 
   it('shows the Contact button for the profile', async () => {

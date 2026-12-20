@@ -10,6 +10,8 @@ import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { eq } from 'drizzle-orm'
 import * as schema from '../../server/db/schema'
+import { queryPeople } from '../../server/api/people/index.get'
+import { peopleQuerySchema } from '../../shared/people'
 import { queryAlumni } from '../../server/api/alumni/index.get'
 import { publicationEligibility } from '../../server/utils/publication'
 import { alumniQuerySchema } from '../../shared/alumni'
@@ -22,7 +24,7 @@ let sqlite: InstanceType<typeof Database>
 
 beforeEach(async () => {
   temporary = await mkdtemp(path.join(tmpdir(), 'epics-migration-'))
-  sqlite = new Database(path.join(temporary, 'epics-demo.sqlite'))
+  sqlite = new Database(path.join(temporary, 'dev.db'))
   sqlite.pragma('foreign_keys = ON')
 })
 
@@ -86,7 +88,7 @@ describe('real publication migrations on isolated SQLite files', () => {
 
     sqlite.close()
 
-    sqlite = new Database(path.join(temporary, 'epics-demo.sqlite'))
+    sqlite = new Database(path.join(temporary, 'dev.db'))
     sqlite.pragma('foreign_keys = ON')
 
     const reopened = drizzle(sqlite, { schema })
@@ -212,86 +214,129 @@ describe('real publication migrations on isolated SQLite files', () => {
   })
 })
 
-async function seed(overrides: Record<string, string | undefined> = {}) {
-  return promisify(execFile)(process.execPath, ['--import', 'tsx', 'server/db/seed.ts'], {
+async function seed(
+  overrides: Record<string, string | undefined> = {},
+  script = 'server/db/seed.ts'
+) {
+  return promisify(execFile)(process.execPath, ['--import', 'tsx', script], {
     env: {
       PATH: process.env.PATH,
       NODE_ENV: 'development',
-      EPICS_SEED_DEMO: '1',
-      DATABASE_URL: `file:${path.join(temporary, 'epics-demo.sqlite')}`,
+      ENABLE_DEMO_ACCOUNTS: 'false',
+      DATABASE_URL: `file:${path.join(temporary, 'dev.db')}`,
       DOTENV_CONFIG_PATH: '/dev/null',
+      BETTER_AUTH_SECRET: 'isolated-seed-test-secret-at-least-32-characters',
+      BETTER_AUTH_URL: 'http://localhost:3000',
+      EMAIL_HOST: 'smtp.example.invalid',
+      EMAIL_USER: 'test',
+      EMAIL_PASS: 'test',
+      EMAIL_FROM: 'epics@example.invalid',
       ...overrides,
     },
   })
 }
 
-describe('opt-in demonstration seed', () => {
-  it('creates only isolated examples and preserves withdrawn consent and edits on rerun', async () => {
+describe('development seed', () => {
+  it('recreates generated examples without duplicating them or overwriting unrelated accounts', async () => {
     const db = drizzle(sqlite, { schema })
-
     migrate(db, { migrationsFolder: 'drizzle' })
+    db.insert(schema.user).values({
+      id: 'existing-owner',
+      name: 'Existing Owner',
+      email: 'existing@example.test',
+    }).run()
+    db.insert(schema.profile).values({
+      userId: 'existing-owner',
+      company: 'Keep this edit',
+      directoryPublished: true,
+    }).run()
 
     await seed()
 
-    expect(db.select().from(schema.user).all()).toHaveLength(14)
+    const generated = () => db.select().from(schema.user).all()
+      .filter((person) => person.id.startsWith('demo-user-'))
+    expect(generated()).toHaveLength(60)
+    const directory = queryPeople(db, peopleQuerySchema.parse({ limit: '100' }), publicationEligibility)
+    expect(directory.data.filter((person) => person.id.startsWith('demo-user-'))).toHaveLength(60)
+    expect(db.select().from(schema.announcements).all()).toHaveLength(8)
+    expect(db.select().from(schema.projectSemester).all().length).toBeGreaterThan(0)
+    const unclaimed = db.select().from(schema.epicsRosterPerson)
+      .where(eq(schema.epicsRosterPerson.ssoId, 'testepics001')).get()
+    expect(unclaimed).toMatchObject({ claimedUserId: null })
+    expect(db.select().from(schema.epicsRosterMembership)
+      .where(eq(schema.epicsRosterMembership.rosterPersonId, unclaimed!.id)).all()).toHaveLength(2)
 
-    expect(
-      queryAlumni(db, alumniQuerySchema.parse({}), publicationEligibility).pagination.total
-    ).toBe(12)
-
-    db.update(schema.profile)
-      .set({
-        directoryPublished: false,
-        company: 'Keep this edit',
-      })
-      .where(eq(schema.profile.userId, 'epics-demo-01'))
-      .run()
-
+    const initialUsers = db.select().from(schema.user).all().length
     await seed()
-
-    expect(
-      db.select().from(schema.profile).where(eq(schema.profile.userId, 'epics-demo-01')).get()
-    ).toMatchObject({
-      directoryPublished: false,
+    expect(generated()).toHaveLength(60)
+    expect(db.select().from(schema.user).all()).toHaveLength(initialUsers)
+    expect(db.select().from(schema.announcements).all()).toHaveLength(8)
+    expect(db.select().from(schema.profile)
+      .where(eq(schema.profile.userId, 'existing-owner')).get()).toMatchObject({
+      directoryPublished: true,
       company: 'Keep this edit',
     })
-
-    expect(
-      queryAlumni(db, alumniQuerySchema.parse({}), publicationEligibility).pagination.total
-    ).toBe(11)
-  })
+    expect(db.select().from(schema.user).all()
+      .filter((person) => person.id.startsWith('local-demo-'))).toHaveLength(0)
+    expect(sqlite.pragma('foreign_key_check')).toEqual([])
+  }, 30000)
 
   it('refuses database seeding outside development', async () => {
-    await expect(
-      seed({
-        NODE_ENV: 'production',
-      })
-    ).rejects.toThrow('Database seeding is only allowed in development.')
-
+    await expect(seed({ NODE_ENV: 'production' })).rejects.toThrow(
+      'Database seeding is only allowed in development.'
+    )
     expect(sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()).toEqual([])
   })
 
-  it('does not create demo users when the demo seed flag is disabled', async () => {
-    const db = drizzle(sqlite, { schema })
+  it('refuses the development seed on a non-dev database', async () => {
+    await expect(seed({
+      DATABASE_URL: `file:${path.join(temporary, 'wrong.sqlite')}`,
+    })).rejects.toThrow('Development seed requires DATABASE_URL to point to dev.db.')
+  })
+})
 
+describe('opt-in local demo accounts', () => {
+  const demoScript = 'server/db/seed-demo.ts'
+
+  it('creates exactly the three demo roles and preserves existing profile edits on rerun', async () => {
+    const db = drizzle(sqlite, { schema })
     migrate(db, { migrationsFolder: 'drizzle' })
 
-    await seed({
-      EPICS_SEED_DEMO: '0',
-    })
+    await seed({ ENABLE_DEMO_ACCOUNTS: 'true' }, demoScript)
+    const users = db.select().from(schema.user).all()
+    expect(users).toHaveLength(3)
+    expect(users).toEqual(expect.arrayContaining([
+      expect.objectContaining({ email: 'student@example.com', role: 'user', emailVerified: true }),
+      expect.objectContaining({ email: 'sponsor@example.com', role: 'user', emailVerified: true }),
+      expect.objectContaining({ email: 'admin@example.com', role: 'admin', emailVerified: true }),
+    ]))
+    expect(db.select().from(schema.profile).all()).toHaveLength(3)
+    expect(queryPeople(db, peopleQuerySchema.parse({}), publicationEligibility).pagination.total).toBe(3)
+    db.update(schema.profile).set({ company: 'Keep this edit' })
+      .where(eq(schema.profile.userId, 'local-demo-sponsor')).run()
+    await seed({ ENABLE_DEMO_ACCOUNTS: 'true' }, demoScript)
+    expect(db.select().from(schema.user).all()).toHaveLength(3)
+    expect(db.select().from(schema.profile)
+      .where(eq(schema.profile.userId, 'local-demo-sponsor')).get()?.company).toBe('Keep this edit')
+    expect(sqlite.pragma('foreign_key_check')).toEqual([])
+  }, 30000)
 
-    const demoUser = db.select().from(schema.user).where(eq(schema.user.id, 'epics-demo-01')).get()
-
-    expect(demoUser).toBeUndefined()
+  it.each([
+    { ENABLE_DEMO_ACCOUNTS: 'false', NODE_ENV: 'development' },
+    { ENABLE_DEMO_ACCOUNTS: 'true', NODE_ENV: 'production' },
+  ])('refuses demo accounts unless explicitly enabled in development: %j', async (overrides) => {
+    const db = drizzle(sqlite, { schema })
+    migrate(db, { migrationsFolder: 'drizzle' })
+    await expect(seed(overrides, demoScript)).rejects.toThrow(
+      'Demo accounts require development mode and ENABLE_DEMO_ACCOUNTS=true.'
+    )
+    expect(db.select().from(schema.user).all()).toHaveLength(0)
   })
 
-  it('refuses the demo seed on a non-demo database', async () => {
-    const wrongDatabase = path.join(temporary, 'wrong.sqlite')
-
-    await expect(
-      seed({
-        DATABASE_URL: `file:${wrongDatabase}`,
-      })
-    ).rejects.toThrow('Demo profile seed requires')
+  it('refuses demo accounts on a non-dev database', async () => {
+    await expect(seed({
+      ENABLE_DEMO_ACCOUNTS: 'true',
+      DATABASE_URL: `file:${path.join(temporary, 'wrong.sqlite')}`,
+    }, demoScript)).rejects.toThrow('Demo accounts can only be created in a dev.db database.')
   })
 })
