@@ -203,10 +203,18 @@
       emit('close')
 
       emit('posted')
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const requestError = error as
+        | {
+            data?: { statusMessage?: string }
+            statusMessage?: string
+          }
+        | null
+        | undefined
+
       postError.value =
-        error?.data?.statusMessage ||
-        error?.statusMessage ||
+        requestError?.data?.statusMessage ||
+        requestError?.statusMessage ||
         'Unable to create your post. Please try again.'
     } finally {
       posting.value = false
