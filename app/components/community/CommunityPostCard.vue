@@ -128,9 +128,14 @@
       deleteModalOpen.value = false
 
       emit('deleted')
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const requestError = error as {
+        data?: { statusMessage?: string }
+        statusMessage?: string
+      } | null | undefined
+
       deleteError.value =
-        error?.data?.statusMessage || error?.statusMessage || 'Unable to delete this post.'
+        requestError?.data?.statusMessage || requestError?.statusMessage || 'Unable to delete this post.'
     } finally {
       deleting.value = false
     }
