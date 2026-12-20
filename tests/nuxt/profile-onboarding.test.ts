@@ -126,6 +126,18 @@ function call(method = 'GET', body?: unknown, id: string | null = 'owner') {
   )
 }
 
+function createStudentProfile() {
+  isolated.db
+    .insert(schema.profile)
+    .values({
+      userId: 'owner',
+      isEpicsStudent: true,
+      createdAt: originalDate,
+      updatedAt: originalDate,
+    })
+    .run()
+}
+
 describe('onboarding from persisted profile data', () => {
   it('loads a new account with accurate missing fields and does not create a profile', async () => {
     const result = await (await call()).json()
@@ -137,8 +149,8 @@ describe('onboarding from persisted profile data', () => {
       graduationYear: '',
 
       onboarding: {
-        completed: false,
-        missingFields: ['graduationYear'],
+        completed: true,
+        missingFields: [],
       },
     })
 
@@ -218,7 +230,7 @@ describe('onboarding from persisted profile data', () => {
       [],
     ],
   ])('derives exact missing fields for %j', (values, missingFields) => {
-    expect(deriveOnboarding(values)).toEqual({
+    expect(deriveOnboarding({ ...values, isEpicsStudent: true })).toEqual({
       completed: missingFields.length === 0,
 
       missingFields,
@@ -238,7 +250,7 @@ describe('onboarding from persisted profile data', () => {
       onboarding: {
         completed: false,
 
-        missingFields: ['name', 'graduationYear'],
+        missingFields: ['name'],
       },
     })
 
@@ -248,6 +260,7 @@ describe('onboarding from persisted profile data', () => {
   })
 
   it('permits partial saves, then completes and remains complete after a fresh GET', async () => {
+    createStudentProfile()
     expect(
       await (
         await call('PUT', {
@@ -275,20 +288,21 @@ describe('onboarding from persisted profile data', () => {
       missingFields: [],
     })
 
-    expect(await (await call()).json()).toEqual(saved)
+    expect(await (await call()).json()).toEqual({ ...saved, projects: [] })
 
     expect(await (await call('GET', undefined, 'first')).json()).toMatchObject({
       name: 'First User',
 
       onboarding: {
-        completed: false,
+        completed: true,
 
-        missingFields: ['graduationYear'],
+        missingFields: [],
       },
     })
   })
 
   it('remains complete when the optional major is cleared', async () => {
+    createStudentProfile()
     await call('PUT', {
       ...valid,
       major: 'CS',
@@ -316,6 +330,7 @@ describe('onboarding from persisted profile data', () => {
   })
 
   it('becomes incomplete when graduation year is cleared', async () => {
+    createStudentProfile()
     await call('PUT', {
       ...valid,
       major: 'CS',
@@ -344,6 +359,7 @@ describe('onboarding from persisted profile data', () => {
   })
 
   it('retains name validation rather than allowing a blank-name update', async () => {
+    createStudentProfile()
     await call('PUT', {
       ...valid,
       major: 'CS',
@@ -366,6 +382,7 @@ describe('onboarding from persisted profile data', () => {
   })
 
   it('does not complete onboarding when the save fails transactionally', async () => {
+    createStudentProfile()
     await call('PUT', {
       ...valid,
       graduationYear: '',
@@ -419,114 +436,73 @@ describe('onboarding from persisted profile data', () => {
   })
 })
 
-describe('persistent explicit directory consent', () => {
-  const complete = {
-    ...valid,
-    major: 'CS',
-  }
+describe('automatic directory publication', () => {
+  const complete = { ...valid, major: 'CS' }
 
-  it('defaults to private and does not infer consent from completion', async () => {
-    expect(await (await call()).json()).toMatchObject({
-      directoryPublished: false,
-    })
-
+  it('publishes a complete student automatically and does not publish another account', async () => {
+    createStudentProfile()
+    expect(await (await call()).json()).toMatchObject({ directoryPublished: false })
     expect(await (await call('PUT', complete)).json()).toMatchObject({
-      directoryPublished: false,
-
-      onboarding: {
-        completed: true,
-      },
-    })
-
-    expect(isolated.db.select().from(schema.profile).get()?.directoryPublished).toBe(false)
-  })
-
-  it('publishes and withdraws consent durably for only the session owner', async () => {
-    expect(
-      await (
-        await call('PUT', {
-          ...complete,
-          directoryPublished: true,
-        })
-      ).json()
-    ).toMatchObject({
       directoryPublished: true,
+      isEpicsStudent: true,
+      onboarding: { completed: true, missingFields: [] },
     })
-
-    expect(await (await call()).json()).toMatchObject({
-      directoryPublished: true,
-    })
-
+    expect(await (await call()).json()).toMatchObject({ directoryPublished: true })
     expect(await (await call('GET', undefined, 'first')).json()).toMatchObject({
       directoryPublished: false,
     })
+    expect(isolated.db.select().from(schema.profile).get()?.directoryPublished).toBe(true)
+  })
 
-    // Older clients preserve consent when they omit the setting.
-    expect(await (await call('PUT', complete)).json()).toMatchObject({
+  it('publishes a non-student with a name and no academic fields', async () => {
+    expect(
+      await (
+        await call('PUT', {
+          ...valid,
+          graduationYear: '',
+          major: '',
+        })
+      ).json()
+    ).toMatchObject({
+      isEpicsStudent: false,
       directoryPublished: true,
+      major: '',
+      graduationYear: '',
+      onboarding: { completed: true, missingFields: [] },
     })
+  })
 
+  it('does not allow legacy clients to override automatic publication', async () => {
+    createStudentProfile()
+    expect(
+      await (await call('PUT', { ...complete, directoryPublished: false })).json()
+    ).toMatchObject({ directoryPublished: true })
     expect(
       await (
         await call('PUT', {
           ...complete,
-          directoryPublished: false,
+          graduationYear: '',
+          directoryPublished: true,
         })
       ).json()
-    ).toMatchObject({
+    ).toMatchObject({ directoryPublished: false })
+  })
+
+  it('requires a major for student publication even when onboarding is complete', async () => {
+    createStudentProfile()
+    expect(await (await call('PUT', { ...complete, major: '' })).json()).toMatchObject({
+      major: '',
       directoryPublished: false,
+      onboarding: { completed: true, missingFields: [] },
     })
-
-    expect(isolated.db.select().from(schema.profile).get()?.directoryPublished).toBe(false)
+    expect(await (await call('PUT', complete)).json()).toMatchObject({
+      directoryPublished: true,
+    })
   })
 
-  it('allows publication when optional major is empty', async () => {
+  it('unpublishes incomplete students and automatically republishes after correction', async () => {
+    createStudentProfile()
     await call('PUT', complete)
-
-    const response = await call('PUT', {
-      ...complete,
-      major: '',
-      directoryPublished: true,
-    })
-
-    expect(response.status).toBe(200)
-
-    expect(await response.json()).toMatchObject({
-      major: '',
-
-      directoryPublished: true,
-
-      onboarding: {
-        completed: true,
-        missingFields: [],
-      },
-    })
-  })
-
-  it('rejects incomplete opt-in atomically when graduation year is missing', async () => {
-    await call('PUT', complete)
-
-    const before = await (await call()).json()
-
-    const response = await call('PUT', {
-      ...complete,
-      graduationYear: '',
-      name: 'Unsaved',
-
-      directoryPublished: true,
-    })
-
-    expect(response.status).toBe(400)
-
-    expect(await (await call()).json()).toEqual(before)
-  })
-
-  it('revokes publication when a required field becomes incomplete and requires a new opt-in after completion', async () => {
-    await call('PUT', {
-      ...complete,
-      directoryPublished: true,
-    })
-
     expect(
       await (
         await call('PUT', {
@@ -536,58 +512,32 @@ describe('persistent explicit directory consent', () => {
       ).json()
     ).toMatchObject({
       directoryPublished: false,
-
-      onboarding: {
-        completed: false,
-      },
+      onboarding: { completed: false, missingFields: ['graduationYear'] },
     })
-
     expect(isolated.db.select().from(schema.profile).get()?.directoryPublished).toBe(false)
-
     expect(await (await call('PUT', complete)).json()).toMatchObject({
-      directoryPublished: false,
-
-      onboarding: {
-        completed: true,
-      },
+      directoryPublished: true,
+      onboarding: { completed: true, missingFields: [] },
     })
   })
 
   it.each(['true', 1, null, {}, []])(
-    'rejects nonboolean consent %j',
+    'rejects nonboolean legacy publication flag %j',
     async (directoryPublished) => {
-      expect(
-        (
-          await call('PUT', {
-            ...complete,
-            directoryPublished,
-          })
-        ).status
-      ).toBe(400)
-
+      expect((await call('PUT', { ...complete, directoryPublished })).status).toBe(400)
       expect(isolated.db.select().from(schema.profile).all()).toEqual([])
     }
   )
 
   it('rolls back publication along with text if a database write fails', async () => {
-    await call('PUT', complete)
-
+    createStudentProfile()
+    await call('PUT', { ...complete, graduationYear: '' })
+    const before = await (await call()).json()
     sqlite.exec(
       "CREATE TRIGGER fail_consent BEFORE UPDATE ON profile BEGIN SELECT RAISE(ABORT, 'fixture'); END;"
     )
-
-    expect(
-      (
-        await call('PUT', {
-          ...complete,
-
-          directoryPublished: true,
-        })
-      ).status
-    ).toBe(500)
-
-    expect(await (await call()).json()).toMatchObject({
-      directoryPublished: false,
-    })
+    expect((await call('PUT', { ...complete, name: 'Unsaved' })).status).toBe(500)
+    expect(await (await call()).json()).toEqual(before)
+    expect(before.directoryPublished).toBe(false)
   })
 })

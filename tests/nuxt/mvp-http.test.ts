@@ -10,7 +10,7 @@ import Database from 'better-sqlite3'
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { eq } from 'drizzle-orm'
-import { createApp, createError, defineEventHandler, toNodeListener } from 'h3'
+import { createApp, createError, defineEventHandler, readBody, toNodeListener } from 'h3'
 import * as schema from '../../server/db/schema'
 
 const isolated = vi.hoisted(() => ({
@@ -63,6 +63,11 @@ beforeAll(async () => {
   vi.stubEnv('BETTER_AUTH_URL', origin)
   vi.stubEnv('BETTER_AUTH_SECRET', 'isolated-http-test-secret-at-least-32-characters')
   vi.stubEnv('UPLOAD_STORAGE_PATH', path.join(temporary, 'uploads'))
+  // Nitro auto-imports these helpers in production; the loopback H3
+  // harness executes the handlers directly in a Node test environment.
+  vi.stubGlobal('defineEventHandler', defineEventHandler)
+  vi.stubGlobal('readBody', readBody)
+  vi.stubGlobal('createError', createError)
   const [
     gateway,
     auth,
@@ -74,17 +79,23 @@ beforeAll(async () => {
     upload,
     avatar,
     privateAssets,
+    sendSignupOtp,
+    verifySignupOtp,
+    createAccount,
   ] = await Promise.all([
     import('../../server/middleware/auth'),
     import('../../server/api/auth/[...all]'),
     import('../../server/api/profile/index.get'),
     import('../../server/api/profile/index.put'),
-    import('../../server/api/alumni/index.get'),
-    import('../../server/api/alumni/[id].get'),
+    import('../../server/api/people/index.get'),
+    import('../../server/api/people/[id].get'),
     import('../../server/api/users/index.get'),
     import('../../server/api/users/upload.post'),
     import('../../server/api/users/[id]/profile.get'),
     import('../../server/middleware/private-assets'),
+    import('../../server/api/create-account/send-otp.post'),
+    import('../../server/api/create-account/verify-otp.post'),
+    import('../../server/api/create-account/index.post'),
   ])
   app.use(
     defineEventHandler(async (event) => {
@@ -93,12 +104,15 @@ beforeAll(async () => {
       await gateway.default(event)
       const pathname = event.path.split('?')[0]!
       if (pathname.startsWith('/api/auth/')) return auth.default(event)
+      if (pathname === '/api/create-account/send-otp') return sendSignupOtp.default(event)
+      if (pathname === '/api/create-account/verify-otp') return verifySignupOtp.default(event)
+      if (pathname === '/api/create-account') return createAccount.default(event)
       if (pathname === '/api/profile')
         return event.method === 'PUT' ? putProfile.default(event) : getProfile.default(event)
-      if (pathname === '/api/alumni') return list.default(event)
+      if (pathname === '/api/people') return list.default(event)
       if (pathname === '/api/users') return users.default(event)
       if (pathname === '/api/users/upload') return upload.default(event)
-      const detailId = /^\/api\/alumni\/([^/]+)$/.exec(pathname)?.[1]
+      const detailId = /^\/api\/people\/([^/]+)$/.exec(pathname)?.[1]
       const avatarId = /^\/api\/users\/([^/]+)\/profile$/.exec(pathname)?.[1]
       if (detailId || avatarId) {
         event.context.params = { id: detailId ?? avatarId! }
@@ -111,7 +125,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   sqlite.exec(
-    'DELETE FROM session; DELETE FROM verification; DELETE FROM account; DELETE FROM profile; DELETE FROM user;'
+    'DELETE FROM pending_signup_verification; DELETE FROM session; DELETE FROM verification; DELETE FROM account; DELETE FROM profile; DELETE FROM user;'
   )
   codes.clear()
   isolated.mail
@@ -131,6 +145,7 @@ afterAll(async () => {
   }
   sqlite?.close()
   if (temporary) await rm(temporary, { recursive: true, force: true })
+  vi.unstubAllGlobals()
   vi.unstubAllEnvs()
 })
 
@@ -182,16 +197,51 @@ async function login(email: string) {
   return browser
 }
 
+async function signup(
+  email: string,
+  isEpicsStudent: boolean,
+  major = isEpicsStudent ? 'Computer Science' : ''
+) {
+  const browser = client()
+  const sent = await browser.request('/api/create-account/send-otp', 'POST', { email })
+  expect(sent.status, await sent.text()).toBe(200)
+  const verified = await browser.request('/api/create-account/verify-otp', 'POST', {
+    email,
+    otp: codes.get(email),
+  })
+  expect(verified.status).toBe(200)
+  const { verificationToken } = await verified.json()
+  const created = await browser.request('/api/create-account', 'POST', {
+    firstName: isEpicsStudent ? 'Ada' : 'Community',
+    lastName: 'Example',
+    email,
+    isEpicsStudent,
+    verificationToken,
+    major,
+    graduationYear: isEpicsStudent ? '2026' : '',
+    epicsConnection: isEpicsStudent ? '' : 'Sponsor',
+  })
+  expect(created.status, await created.text()).toBe(200)
+  expect(isolated.db.select().from(schema.pendingSignupVerification).all()).toHaveLength(0)
+  return login(email)
+}
+
 describe('MVP through real HTTP and real Better Auth', () => {
-  it('creates a new account via OTP, saves onboarding, survives reload and returning login, and revokes logout cookies', async () => {
-    const browser = await login('new@example.test')
+  it('creates a student using signup OTP, saves profile, survives reload and returning login, and revokes logout cookies', async () => {
+    const browser = await signup('new@example.test', true)
     const initial = await (await browser.request('/api/profile')).json()
-    expect(initial).toMatchObject({ directoryPublished: false, onboarding: { completed: false } })
+    expect(initial).toMatchObject({
+      isEpicsStudent: true,
+      major: 'Computer Science',
+      graduationYear: '2026',
+      directoryPublished: true,
+      onboarding: { completed: true },
+    })
     expect((await browser.request('/api/profile', 'PUT', complete)).status).toBe(200)
     const saved = await (await browser.request('/api/profile')).json()
     expect(saved).toMatchObject({
       ...complete,
-      directoryPublished: false,
+      directoryPublished: true,
       onboarding: { completed: true },
     })
     const refreshed = client(browser.cookie())
@@ -204,34 +254,38 @@ describe('MVP through real HTTP and real Better Auth', () => {
     expect(isolated.db.select().from(schema.user).all()).toHaveLength(1)
   })
 
-  it('enforces consent across directory search, detail and avatar requests from another authenticated member', async () => {
-    const owner = await login('owner@example.test')
-    const viewer = await login('viewer@example.test')
-    const ownerProfile = await (await owner.request('/api/profile', 'PUT', complete)).json()
-    const viewerProfile = await (
-      await viewer.request('/api/profile', 'PUT', { ...complete, name: 'Private Viewer' })
-    ).json()
+  it('automatically publishes eligible profiles and protects incomplete students in People and avatar requests', async () => {
+    const owner = await signup('owner@example.test', true, '')
+    const viewer = await signup('viewer@example.test', false)
+    const ownerProfile = await (await owner.request('/api/profile')).json()
+    const viewerProfile = await (await viewer.request('/api/profile')).json()
+    expect(ownerProfile.directoryPublished).toBe(false)
+    expect(viewerProfile).toMatchObject({
+      isEpicsStudent: false,
+      directoryPublished: true,
+      major: '',
+      graduationYear: '',
+      epicsConnection: 'Sponsor',
+    })
     const id = ownerProfile.id as string
     const png = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9XcAAAAASUVORK5CYII=',
       'base64'
     )
     const form = new FormData()
-    form.append('file', new Blob([png], { type: 'image/png' }), 'avatar.png')
+    form.append('avatar', new Blob([png], { type: 'image/png' }), 'avatar.png')
     expect((await owner.request('/api/users/upload', 'POST', form)).status).toBe(201)
-    expect((await viewer.request(`/api/alumni/${id}`)).status).toBe(404)
+    expect((await viewer.request(`/api/people/${id}`)).status).toBe(404)
     expect((await viewer.request(`/api/users/${id}/profile`)).status).toBe(404)
-    expect(
-      (await owner.request('/api/profile', 'PUT', { ...complete, directoryPublished: true })).status
-    ).toBe(200)
-    const directory = await (
-      await viewer.request(
-        '/api/alumni?q=ada&major=computer&company=labs&graduationYear=2026&limit=1'
-      )
-    ).json()
+    expect((await (await viewer.request('/api/people?q=ada')).json()).pagination.total).toBe(0)
+    expect((await owner.request('/api/profile', 'PUT', complete)).status).toBe(200)
+    const directory = await (await viewer.request('/api/people?q=ada&limit=1')).json()
     expect(directory.pagination.total).toBe(1)
     expect(directory.data[0].id).toBe(id)
-    expect(await (await viewer.request(`/api/alumni/${id}`)).json()).toEqual(directory.data[0])
+    expect(await (await viewer.request(`/api/people/${id}`)).json()).toMatchObject({
+      ...directory.data[0],
+      projects: [],
+    })
     expect(JSON.stringify(directory)).not.toContain('owner@example.test')
     const avatar = await viewer.request(`/api/users/${id}/profile`)
     expect(avatar.status).toBe(200)
@@ -249,13 +303,23 @@ describe('MVP through real HTTP and real Better Auth', () => {
         })
       ).status
     ).toBe(400)
+
+    const stillPublished = await owner.request('/api/profile', 'PUT', {
+      ...complete,
+      directoryPublished: false,
+    })
+    expect(stillPublished.status).toBe(200)
+    expect(await stillPublished.json()).toMatchObject({ directoryPublished: true })
+    expect((await viewer.request(`/api/people/${id}`)).status).toBe(200)
     expect(
-      (await owner.request('/api/profile', 'PUT', { ...complete, directoryPublished: false }))
-        .status
+      (await owner.request('/api/profile', 'PUT', { ...complete, graduationYear: '' })).status
     ).toBe(200)
-    expect((await viewer.request(`/api/alumni/${id}`)).status).toBe(404)
+    expect((await viewer.request(`/api/people/${id}`)).status).toBe(404)
     expect((await viewer.request(`/api/users/${id}/profile`)).status).toBe(404)
-    expect((await (await viewer.request('/api/alumni')).json()).pagination.total).toBe(0)
+    expect((await (await viewer.request('/api/people?q=ada')).json()).pagination.total).toBe(0)
+    expect((await owner.request('/api/profile', 'PUT', complete)).status).toBe(200)
+    expect((await viewer.request(`/api/people/${id}`)).status).toBe(200)
+    expect((await viewer.request(`/api/users/${id}/profile`)).status).toBe(200)
     const image = isolated.db.select().from(schema.user).where(eq(schema.user.id, id)).get()!.image
     expect((await client().request(`/images/${image}`)).status).toBe(404)
   })
@@ -288,8 +352,8 @@ describe('MVP through real HTTP and real Better Auth', () => {
   it('enforces missing and expired sessions at the API gateway', async () => {
     for (const endpoint of [
       '/api/profile',
-      '/api/alumni',
-      '/api/alumni/private',
+      '/api/people',
+      '/api/people/private',
       '/api/users',
       '/api/users/private/profile',
     ]) {
